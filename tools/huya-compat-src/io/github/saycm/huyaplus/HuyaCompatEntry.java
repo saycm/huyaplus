@@ -301,7 +301,12 @@ public final class HuyaCompatEntry extends XposedModule {
         logInfo("initializing with activity loader " + classLoader);
         registerFeature("quality", true, () -> hookDefaultQuality(classLoader));
         registerFeature("mine", true, () -> hookMinePage(classLoader));
-        registerFeature("navigation", true, () -> hookNavigationVisibility(classLoader));
+        registerFeature("navigation", true, () -> {
+            hookNavigationVisibility(classLoader);
+            hookHomeHotTab(classLoader);
+            hookHomeGameEntry(classLoader);
+            hookFollowRelatedVideos(classLoader);
+        });
         registerFeature("mall_ai_float", true, () -> hookMallAiFloat(classLoader));
         registerFeature("live_menu", true, () -> hookLiveMenu(classLoader));
         boolean ads = isEnabled(GlassSettings.KEY_ADS);
@@ -446,7 +451,10 @@ public final class HuyaCompatEntry extends XposedModule {
                         logFailure(failure);
                     }
                 }
-                return visible;
+                boolean hideAll = isLiveMenuHidden(LiveMenu.HIDE_ALL_ACTIVITIES);
+                Object pager = field(chain.getThisObject(), "viewPagerInteract");
+                if (pager instanceof View) setNavigationHidden((View) pager, hideAll);
+                return hideAll ? Collections.emptyList() : visible;
             });
             logInfo("hooked live-room menu activities");
         } catch (Throwable failure) {
@@ -551,6 +559,77 @@ public final class HuyaCompatEntry extends XposedModule {
                     return result;
                 });
             }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private void hookHomeHotTab(ClassLoader loader) {
+        try {
+            Method update = loader.loadClass("com.duowan.kiwi.list.homepage.tab.HotLiveAdapter")
+                    .getDeclaredMethod("updateTopGame", List.class);
+            trackedHook(update).intercept(chain -> {
+                Object data = chain.getArg(0);
+                if (!shouldHide(GlassSettings.NavigationEntry.HOME_HOT_TAB) || !(data instanceof List)) {
+                    return chain.proceed();
+                }
+                List<?> tabs = (List<?>) data;
+                List<Object> visible = new ArrayList<>();
+                for (Object tab : tabs) {
+                    Object shortName = field(tab, "sGameNameShort");
+                    Object title = shortName instanceof String && !((String) shortName).isEmpty()
+                            ? shortName : field(tab, "sName");
+                    if (!"热门".equals(title)) visible.add(tab);
+                }
+                return visible.size() == tabs.size() ? chain.proceed()
+                        : chain.proceed(new Object[]{visible});
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private void hookHomeGameEntry(ClassLoader loader) {
+        try {
+            Class<?> item = loader.loadClass("com.duowan.HUYA.HomePageEntranceItem");
+            Method enabled = loader.loadClass("com.duowan.kiwi.list.view.EntranceItemView")
+                    .getDeclaredMethod("enableShowEntry", item);
+            trackedHook(enabled).intercept(chain ->
+                    shouldHide(GlassSettings.NavigationEntry.HOME_GAME_ENTRY)
+                            && Integer.valueOf(0).equals(field(chain.getArg(0), "iHomePageEntranceType"))
+                            ? false : chain.proceed());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private void hookFollowRelatedVideos(ClassLoader loader) {
+        try {
+            Class<?> response = loader.loadClass("com.duowan.HUYA.GetMobileSubscribeTabRcmdFlowRsp");
+            Class<?> mode = loader.loadClass("com.duowan.kiwi.listframe.RefreshListener$RefreshMode");
+            Method handle = loader.loadClass(
+                    "com.duowan.biz.subscribe.impl.tab.newsubscribe.LoginSubscribeDataPresenter")
+                    .getDeclaredMethod("handleSubThreeResponse", mode, response, boolean.class);
+            Method clone = response.getMethod("clone");
+            Field videos = response.getField("vMixItem");
+            Field hasMore = response.getField("iMixHasMore");
+            trackedHook(handle).intercept(chain -> {
+                Object original = chain.getArg(1);
+                if (!shouldHide(GlassSettings.NavigationEntry.FOLLOW_RELATED_VIDEO) || original == null) {
+                    return chain.proceed();
+                }
+                Object filtered;
+                try {
+                    // Module 4 renders the related-video heading and cards; retain the shared response.
+                    filtered = clone.invoke(original);
+                    videos.set(filtered, new ArrayList<>());
+                    hasMore.setInt(filtered, 0);
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    logFailure(failure);
+                    return chain.proceed();
+                }
+                return chain.proceed(new Object[]{chain.getArg(0), filtered, chain.getArg(2)});
+            });
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             logFailure(failure);
         }
@@ -1635,10 +1714,10 @@ public final class HuyaCompatEntry extends XposedModule {
                 if (create != null) {
                     trackedHook(create).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
                         Object fragment = chain.getArg(1);
-                        boolean mallPromotion = isMallPromotionMiniApp(fragment);
-                        if ((fragment == null || mallPromotion) && chain.getArg(2) != null
+                        String promotionId = promotionMiniAppId(fragment);
+                        if ((fragment == null || promotionId != null) && chain.getArg(2) != null
                                 && (campaigns || (landscapeSidebar && Boolean.TRUE.equals(chain.getArg(4))))) {
-                            logInfo(mallPromotion ? "blocked mall promotion miniapp window app=sbn47atc"
+                            logInfo(promotionId != null ? "blocked promotion miniapp window app=" + promotionId
                                     : "blocked server-pushed live-room activity window");
                             return null;
                         }
@@ -1972,13 +2051,15 @@ public final class HuyaCompatEntry extends XposedModule {
         });
     }
 
-    private static boolean isMallPromotionMiniApp(Object fragment) {
-        if (fragment == null) return false;
+    private static String promotionMiniAppId(Object fragment) {
+        if (fragment == null) return null;
         try {
             Object info = fragment.getClass().getMethod("getMiniAppInfo").invoke(fragment);
-            return info != null && "sbn47atc".equals(info.getClass().getMethod("getExtUuid").invoke(info));
+            if (info == null) return null;
+            Object uuid = info.getClass().getMethod("getExtUuid").invoke(info);
+            return "sbn47atc".equals(uuid) || "v35epxya".equals(uuid) ? (String) uuid : null;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-            return false;
+            return null;
         }
     }
 
