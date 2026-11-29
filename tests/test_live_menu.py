@@ -111,6 +111,22 @@ public final class LiveMenuTest {
         check(LiveMenu.syncVisibility(saved, framework));
         check(Boolean.TRUE.equals(framework.getAll().get(activity)));
         check(Boolean.TRUE.equals(framework.getAll().get("other_setting")));
+
+        String master = LiveMenu.HIDE_ALL_ACTIVITIES;
+        saved.edit().putBoolean(master, true).commit();
+        check(LiveMenu.syncVisibility(saved, framework));
+        check(Boolean.TRUE.equals(framework.getAll().get(master)));
+        check(Boolean.TRUE.equals(saved.getAll().get(activity)));
+        check(Boolean.FALSE.equals(saved.getAll().get(share)));
+        saved.edit().putBoolean(master, false).commit();
+        framework.fail = true;
+        check(!LiveMenu.syncVisibility(saved, framework));
+        check(Boolean.FALSE.equals(saved.getAll().get(master)));
+        framework.fail = false;
+        check(LiveMenu.syncVisibility(saved, framework));
+        check(Boolean.FALSE.equals(framework.getAll().get(master)));
+        check(Boolean.TRUE.equals(framework.getAll().get(activity)));
+        check(Boolean.FALSE.equals(framework.getAll().get(share)));
     }
 
     private static final class MemoryPreferences implements SharedPreferences {

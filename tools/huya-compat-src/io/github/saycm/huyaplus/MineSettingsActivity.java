@@ -84,6 +84,8 @@ public final class MineSettingsActivity extends Activity {
                         getString(LIVE_FEATURE_TITLES[i]), true);
             }
             addHeading(content, R.string.live_menu_activities);
+            addSwitch(content, LiveMenu.HIDE_ALL_ACTIVITIES,
+                    getString(R.string.live_menu_hide_all_activities));
             TextView activityHint = new TextView(this);
             activityHint.setTextColor(getColor(R.color.glass_secondary));
             activityHint.setTextSize(13);
@@ -240,17 +242,23 @@ public final class MineSettingsActivity extends Activity {
             status.setText(!published ? R.string.live_menu_sync_pending
                     : remote == null ? R.string.mine_settings_disconnected
                     : liveMenu ? R.string.live_menu_settings_hint : R.string.mine_settings_hint);
+            boolean allActivitiesHidden = liveMenu && liveMenuVisibility.getBoolean(
+                    LiveMenu.HIDE_ALL_ACTIVITIES, false);
             for (Map.Entry<String, Switch> item : switches.entrySet()) {
                 Switch toggle = item.getValue();
                 String key = item.getKey();
+                boolean activity = activityKeys.containsKey(key);
                 if (liveMenu && !featureKeys.contains(key) && liveMenuVisibility.contains(key)) {
-                    toggle.setChecked(liveMenuVisibility.getBoolean(key, false));
+                    toggle.setChecked((activity && allActivitiesHidden)
+                            || liveMenuVisibility.getBoolean(key, false));
                 } else if (remote != null) {
                     boolean fallback = liveMenu && featureKeys.contains(key)
                             && GlassSettings.defaultEnabled(key);
-                    toggle.setChecked(remote.getBoolean(key, fallback));
+                    toggle.setChecked((activity && allActivitiesHidden) || remote.getBoolean(key, fallback));
+                } else if (activity) {
+                    toggle.setChecked(allActivitiesHidden);
                 }
-                toggle.setEnabled(remote != null);
+                toggle.setEnabled(remote != null && !(activity && allActivitiesHidden));
             }
         } finally {
             syncing = false;

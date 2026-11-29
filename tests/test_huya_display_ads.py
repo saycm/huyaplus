@@ -695,13 +695,14 @@ public class DisplayAdsTest {
    boolean campaigns=Boolean.parseBoolean(args[1]);
    boolean sidebar=Boolean.parseBoolean(args[2]);
    for(boolean landscape:new boolean[]{false,true}){
-    for(String uuid:new String[]{"sbn47atc","reward-miniapp","unknown",null}){
+    for(String uuid:new String[]{"sbn47atc","v35epxya","reward-miniapp","unknown",null}){
      int before=manager.attachedCards;
      MiniAppPopupFragment fragment=new MiniAppPopupFragment(new MiniAppInfo(uuid));
      call(manager,"createFloatWindowItemView",types,null,fragment,new ActCommEnt(8675311),0,landscape);
-     boolean blocked="sbn47atc".equals(uuid)&&(campaigns||(sidebar&&landscape));
+     boolean promotion="sbn47atc".equals(uuid)||"v35epxya".equals(uuid);
+     boolean blocked=promotion&&(campaigns||(sidebar&&landscape));
      check(manager.attachedCards==before+(blocked?0:1),
-      "Mall promotion must respect filters even when its mini app is already loaded: "+uuid);
+      "Promotion must respect filters even when its mini app is already loaded: "+uuid);
     }
     int before=manager.attachedCards;
     call(manager,"createFloatWindowItemView",types,null,new MiniAppPopupFragment(),
@@ -1164,7 +1165,7 @@ assert.deepEqual(shown, ['sign-in', layer, regularLayer]);
     def test_promotional_h5_and_miniapp_cards_do_not_attach_floating_windows(self):
         self.run_case("live-promotion-windows")
 
-    def test_loaded_mall_promotion_miniapp_respects_filters_and_keeps_other_miniapps(self):
+    def test_loaded_promotion_miniapps_respect_filters_and_keep_other_miniapps(self):
         for campaigns in ("true", "false"):
             for sidebar in ("false", "true"):
                 with self.subTest(campaigns=campaigns, sidebar=sidebar):

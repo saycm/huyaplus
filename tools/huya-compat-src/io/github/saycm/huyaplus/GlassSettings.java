@@ -38,6 +38,9 @@ public final class GlassSettings {
     }
 
     enum NavigationEntry {
+        HOME_HOT_TAB("首页 · 热门标签", -1),
+        HOME_GAME_ENTRY("首页 · 游戏入口", -1),
+        FOLLOW_RELATED_VIDEO("关注页 · 相关视频", -1),
         VIDEO("底栏 · 视频", 8),
         COMPETITION("底栏 · 赛事", 7),
         DISCOVERY("底栏 · 发现", 9),

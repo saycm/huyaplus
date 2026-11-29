@@ -15,6 +15,7 @@ final class LiveMenu {
     static final String REGISTER = "register_live_menu";
     private static final String PREFIX = "live_menu_hidden/";
     private static final String ACTIVITY_PREFIX = PREFIX + "activity/";
+    static final String HIDE_ALL_ACTIVITIES = PREFIX + "all_activities";
     static final int MAX_TITLE_LENGTH = 80;
 
     private static final String[] KNOWN_ACTIVITIES = {
@@ -22,6 +23,7 @@ final class LiveMenu {
             "三角洲感恩节", "上热门", "一起摸鱼", "互动节目", "主播榜单", "和平精英 · 羊羊狂欢节",
             "大客户周榜", "守护幸运抽", "宝藏计划2.0", "密友", "小黄车", "带盐团",
             "年度全明星", "我是预言家", "我要摸鱼", "战争冲突", "拉轰西游", "新消息",
+            "娱乐新星赛", "传奇电竞经理", "时光嘉年华",
             "星秀臻享俱乐部", "欧皇时刻", "残局挑战", "浪漫约会", "甩雷大作战", "百宝箱",
             "礼物墙", "礼物宝箱", "神龙显世", "福袋", "粉丝连麦", "荣耀自走棋", "荣耀远征",
             "虎牙全明星", "虎牙王者对决", "虎翼上推荐", "虎运Go开箱", "观赛福利",
