@@ -3,7 +3,9 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -67,12 +69,32 @@ def libxposed_interface_jar() -> Path:
     return aar_classes_jar(INTERFACE_AAR, INTERFACE_URL)
 
 
+def build_native_guard(build: Path) -> Path:
+    ndk = Path(os.environ.get("ANDROID_NDK_HOME", ANDROID_HOME / "ndk/27.0.12077973"))
+    host = {"win32": "windows-x86_64", "linux": "linux-x86_64", "darwin": "darwin-x86_64"}[sys.platform]
+    tools = ndk / "toolchains/llvm/prebuilt" / host / "bin"
+    folder = build / "native"
+    folder.mkdir()
+    unstripped = folder / "libhuya_p2p_guard-unstripped.so"
+    native = folder / "libhuya_p2p_guard.so"
+    run(str(tools / ("aarch64-linux-android29-clang++" + (".cmd" if os.name == "nt" else ""))),
+        "-std=c++17", "-O2", "-fPIC", "-shared", "-fvisibility=hidden", "-static-libstdc++",
+        "-Wl,-z,max-page-size=16384", str(ROOT / "tools/huya-native-src/p2p_guard.cpp"),
+        "-llog", "-ldl", "-o", str(unstripped))
+    run(str(tools / ("llvm-strip" + EXE)), "--strip-unneeded", "-o", str(native), str(unstripped))
+    run(sys.executable, str(ROOT / "tools/verify_native_strip.py"), str(unstripped), str(native))
+    return native
+
+
 def main() -> None:
     build = ROOT / "build" / "huya"
+    if build.resolve() != ROOT.resolve() / "build" / "huya":
+        raise RuntimeError("Build directory resolves outside the expected workspace path")
     if build.exists():
         shutil.rmtree(build)
     for folder in ("classes", "dex", "res"):
         (build / folder).mkdir(parents=True, exist_ok=True)
+    native = build_native_guard(build)
 
     module_res = ROOT / "tools/huya-module-src"
     aapt2 = str(BUILD_TOOLS / ("aapt2" + EXE))
@@ -110,10 +132,13 @@ def main() -> None:
     with zipfile.ZipFile(linked, "a", compression=zipfile.ZIP_DEFLATED) as apk:
         apk.write(build / "dex/classes.dex", "classes.dex")
         metadata = module_res / "resources/META-INF/xposed"
-        for name in ("java_init.list", "module.prop", "scope.list"):
+        for name in ("java_init.list", "module.prop", "scope.list", "native_init.list"):
             apk.write(metadata / name, "META-INF/xposed/" + name)
+        apk.write(native, "lib/arm64-v8a/libhuya_p2p_guard.so", compress_type=zipfile.ZIP_STORED)
 
-    output = ROOT / "build/HuyaPlus_1.29-unsigned.apk"
+    version = ET.parse(module_res / "AndroidManifest.xml").getroot().get(
+        "{http://schemas.android.com/apk/res/android}versionName")
+    output = ROOT / "build" / f"HuyaPlus_{version}-unsigned.apk"
     run(str(BUILD_TOOLS / ("zipalign" + EXE)), "-f", "-p", "4",
         str(linked), str(output))
     print(output)

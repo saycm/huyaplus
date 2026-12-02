@@ -21,6 +21,9 @@ public final class GlassSettings {
     public static final String KEY_VIP_ADS = "vip_ads";
     public static final String KEY_VIP_4K = "vip_4k";
     public static final String KEY_LIVE_QUALITY = "live_quality_bitrate";
+    public static final String KEY_P2P_EXPERIMENT = "p2p_block_upload_experiment";
+    public static final String KEY_P2P_OVERLAY = "p2p_floating_window";
+    public static final String KEY_MONITOR_UPLOAD = "block_monitor_upload";
     public static final String KEY_AUTO_SIGN = "auto_sign";
     public static final String KEY_AUTO_GIFT = "auto_gift";
     public static final String KEY_GIFT_ROOMS = "gift_rooms";
@@ -32,7 +35,10 @@ public final class GlassSettings {
     public static final String KEY_TASK_ENABLED_PREFIX = "task_enabled_v1/";
 
     static boolean defaultEnabled(String key) {
-        return !KEY_VIP_4K.equals(key)
+        return !KEY_P2P_EXPERIMENT.equals(key)
+                && !KEY_P2P_OVERLAY.equals(key)
+                && !KEY_MONITOR_UPLOAD.equals(key)
+                && !KEY_VIP_4K.equals(key)
                 && !KEY_RECOMMEND_VIDEO.equals(key)
                 && !KEY_LIVE_AD_BANNER.equals(key);
     }
@@ -40,7 +46,10 @@ public final class GlassSettings {
     enum NavigationEntry {
         HOME_HOT_TAB("首页 · 热门标签", -1),
         HOME_GAME_ENTRY("首页 · 游戏入口", -1),
+        CATEGORY_VIDEO("直播分类 · 穿插视频", -1),
         FOLLOW_RELATED_VIDEO("关注页 · 相关视频", -1),
+        FOLLOW_RECOMMEND_ANCHOR("关注页 · 推荐关注", -1),
+        FOLLOW_HOT_LIVE("关注页 · 热门直播", -1),
         VIDEO("底栏 · 视频", 8),
         COMPETITION("底栏 · 赛事", 7),
         DISCOVERY("底栏 · 发现", 9),

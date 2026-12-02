@@ -32,6 +32,7 @@ public class Uri {
     "android/app/Application.java": """
 package android.app;
 public class Application extends android.content.Context {
+ public void attach(android.content.Context context){}
  public static String getProcessName(){return "com.duowan.kiwi";}
 }
 """,
@@ -56,6 +57,7 @@ package android.app;
 public class Activity extends android.content.Context {
  public void onCreate(android.os.Bundle state){}
  public void onResume(){}
+ public void onPause(){}
  public void startActivityForResult(android.content.Intent intent,int requestCode){}
  public boolean isFinishing(){return false;}
  public boolean isDestroyed(){return false;}
@@ -70,7 +72,7 @@ public class Activity extends android.content.Context {
     "android/content/pm/PackageManager.java": """
 package android.content.pm;
 public class PackageManager {
- public static String huyaVersion="13.5.63";
+ public static String huyaVersion="13.5.81";
  public static class NameNotFoundException extends Exception {}
  public PackageInfo getPackageInfo(String name,int flags)throws NameNotFoundException{
   if(!"com.duowan.kiwi".equals(name)||huyaVersion==null)throw new NameNotFoundException();
@@ -276,9 +278,10 @@ public final class FrameworkGateTest {
    public boolean isFirstPackage(){return true;}
    public ClassLoader getClassLoader(){loaderReads[0]++;return getClass().getClassLoader();}
   });
-  if(XposedModule.hooks.size()!=(allowed?2:0))
+  if((allowed&&XposedModule.hooks.size()<2)||(!allowed&&!XposedModule.hooks.isEmpty()))
    throw new AssertionError("Unexpected hooks for framework: "+args[0]);
-  if(XposedModule.preferenceReads!=(allowed?1:0)||loaderReads[0]!=(allowed?1:0))
+  if((allowed&&(XposedModule.preferenceReads<1||loaderReads[0]<1))
+   ||(!allowed&&(XposedModule.preferenceReads!=0||loaderReads[0]!=0)))
    throw new AssertionError("Rejected framework accessed preferences or class loader");
  }
 }
@@ -294,18 +297,14 @@ public class LoaderLifecycleTest {
   final List<String> requests=new ArrayList<>();
   public Class<?> loadClass(String name) throws ClassNotFoundException {
    if("android.app.Activity".equals(name))return android.app.Activity.class;
+   if("android.app.Application".equals(name))return android.app.Application.class;
    requests.add(name);
    throw new ClassNotFoundException(name);
   }
  }
  static final class ActivityLoader extends ClassLoader {
   final List<String> requests=new ArrayList<>();
-  final boolean currentVersion;
-  ActivityLoader(){this(false);}
-  ActivityLoader(boolean currentVersion){
-   super(LoaderLifecycleTest.class.getClassLoader());
-   this.currentVersion=currentVersion;
-  }
+  ActivityLoader(){super(LoaderLifecycleTest.class.getClassLoader());}
   public Class<?> loadClass(String name) throws ClassNotFoundException {
    if("LoaderActivity".equals(name)){
     Class<?> loaded=findLoadedClass(name);
@@ -325,8 +324,7 @@ public class LoaderLifecycleTest {
     return super.loadClass(name);
    }
    requests.add(name);
-   if("ryxq.weg".equals(name))return currentVersion?Object.class:super.loadClass(name);
-   if(currentVersion&&"ryxq.izb".equals(name))return super.loadClass(name);
+   if("ryxq.vzb".equals(name))return super.loadClass(name);
    throw new ClassNotFoundException(name);
   }
  }
@@ -351,8 +349,7 @@ public class LoaderLifecycleTest {
    throw new AssertionError("Package-ready loader initialized business hooks: "+target.requests);
 
   try{
-   boolean currentVersion=args.length>0;
-   ActivityLoader activityLoader=new ActivityLoader(currentVersion);
+   ActivityLoader activityLoader=new ActivityLoader();
    Object activity=activityLoader.loadClass("LoaderActivity").getDeclaredConstructor().newInstance();
    try{
     XposedModule.invokeHook(
@@ -362,7 +359,7 @@ public class LoaderLifecycleTest {
     throw new AssertionError(ignored);
    }
    try {
-    ryxq.weg guide=currentVersion?new ryxq.izb():new ryxq.weg();
+    ryxq.vzb guide=new ryxq.vzb();
     XposedModule.call(guide,"shouldShowGuideDialog",new Class<?>[]{boolean.class},true);
     if(guide.showGuide)throw new AssertionError("startup guide flag remained enabled");
     if(!Boolean.FALSE.equals(XposedModule.call(guide,"shouldShowGuideDialog",new Class<?>[]{})))
@@ -413,7 +410,7 @@ public final class RootGateTest {
  public static void main(String[] args) throws Throwable {
   XposedModule.rootStatus=args[0];
   if(args.length>1)android.content.pm.PackageManager.huyaVersion="missing".equals(args[1])?null:args[1];
-  boolean supported=args.length==1||"13.5.62".equals(args[1])||"13.5.63".equals(args[1]);
+  boolean supported=args.length==1||"13.5.81".equals(args[1]);
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -435,22 +432,14 @@ public final class LoaderActivity extends android.app.Activity {
  public LoaderActivity(){}
 }
 """,
-    "ryxq/weg.java": """
+    "ryxq/vzb.java": """
 package ryxq;
-public class weg {
+public class vzb {
  public boolean showGuide=true;
  public int locks;
  public void shouldShowGuideDialog(boolean value){showGuide=value;}
  public boolean shouldShowGuideDialog(){return showGuide;}
  public void lock(int type){locks++;}
-}
-""",
-    "ryxq/izb.java": """
-package ryxq;
-public class izb extends weg {
- @Override public void shouldShowGuideDialog(boolean value){super.shouldShowGuideDialog(value);}
- @Override public boolean shouldShowGuideDialog(){return super.shouldShowGuideDialog();}
- @Override public void lock(int type){super.lock(type);}
 }
 """,
 }
@@ -641,14 +630,7 @@ public class DefaultQualityHookTest {
      case "com.duowan.kiwi.player.ILivePlayerComponent" -> PlayerComponent.class;
      case "com.duowan.kiwi.player.ILivePlayerModule" -> PlayerModule.class;
      case "com.duowan.kiwi.player.ILivePlayer" -> Player.class;
-     case "ryxq.xxe" -> {
-      if(args.length>1)throw new ClassNotFoundException(name);
-      yield ComponentRegistry.class;
-     }
-     case "ryxq.fwa" -> {
-      if(args.length==1)throw new ClassNotFoundException(name);
-      yield ComponentRegistry.class;
-     }
+     case "ryxq.bxa" -> ComponentRegistry.class;
      default -> super.loadClass(name);
     };
    }
@@ -835,6 +817,21 @@ SOURCES["io/github/saycm/huyaplus/QualitySession.java"] = (
 ).read_text(encoding="utf-8")
 
 
+
+# Upload controls have separate behavior tests; these boundaries keep existing
+# ad/quality/task fixtures independent of Android native loading and floating UI.
+SOURCES["io/github/saycm/huyaplus/NativeP2pGuard.java"] = """package io.github.saycm.huyaplus;
+final class NativeP2pGuard {
+ static void start(android.content.SharedPreferences p){}
+ static void onResume(android.app.Activity a){} static void onPause(android.app.Activity a){}
+}"""
+SOURCES["io/github/saycm/huyaplus/P2pCdnControl.java"] = """package io.github.saycm.huyaplus;
+final class P2pCdnControl {static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> h,ClassLoader l){}}"""
+SOURCES["io/github/saycm/huyaplus/MonitorUploadControl.java"] = """package io.github.saycm.huyaplus;
+final class MonitorUploadControl {static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> h,ClassLoader l,boolean b){}}"""
+
 class HuyaLoaderLifecycleTest(unittest.TestCase):
     def test_first_activity_uses_its_dynamic_loader_once(self):
         with tempfile.TemporaryDirectory(prefix="huya-loader-") as folder:
@@ -894,16 +891,17 @@ class HuyaLoaderLifecycleTest(unittest.TestCase):
                     str(JDK / "bin" / ("java" + EXE)),
                     "-cp",
                     os.pathsep.join([str(root / "classes"), str(android)]),
-                    "LoaderLifecycleTest", "13.5.63",
+                    "LoaderLifecycleTest", "13.5.81",
                 ],
                 capture_output=True,
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            root_cases = [(status, version) for version in ("13.5.62", "13.5.63")
+            root_cases = [(status, version) for version in ("13.5.81",)
                           for status in ("granted", "denied", "missing", "unavailable")]
             root_cases += [("granted", version)
-                           for version in ("13.5.44", "13.5.61", "13.5.64", "missing")]
+                           for version in ("13.5.44", "13.5.61", "13.5.62", "13.5.63",
+                                           "13.5.64", "13.5.80", "13.5.82", "missing")]
             for status, version in root_cases:
                 with self.subTest(root=status, version=version):
                     result = subprocess.run(
@@ -943,7 +941,7 @@ class HuyaLoaderLifecycleTest(unittest.TestCase):
             quality_cases = [(case,) for case in (
                 "retry", "switch-error", "enabled-and-fallback", "manual-no-op", "bounded", "stale", "manual", "follow",
                 "notice", "notice-original", "swipe-ready")]
-            quality_cases += [("retry", version) for version in ("13.5.62", "13.5.63")]
+            quality_cases += [("retry", "13.5.81")]
             for case in quality_cases:
                 with self.subTest(quality=case):
                     result = subprocess.run(

@@ -55,8 +55,6 @@ public final class HuyaCompatEntry extends XposedModule {
             "com.huya.kiwi.hyext.impl.modules.internal.HyExtAd";
     private static final String AMS_HELPER_CLASS =
             "com.duowan.kiwi.ad.helper.AmsAdHelper";
-    private static final String AMS_LISTENER_CLASS =
-            "com.huya.adbusiness.ams.IAmsAdRewardADListener";
     private static final String REWARD_RESULT_CLASS =
             "com.qq.e.tg.rewardAD.RewardResult";
     private static final String AD_SPLASH_FRAGMENT_CLASS =
@@ -169,12 +167,13 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private static final AtomicInteger AMS_REQUESTS = new AtomicInteger();
     private static final AtomicInteger AMS_SESSIONS = new AtomicInteger();
-    private static final AtomicInteger AWARD_CALLS = new AtomicInteger();
 
     private static Handler mainHandler;
     private final QualitySession qualitySession = new QualitySession();
     private Toast qualityNotice;
     private final Map<Object, GlassSettings.NavigationEntry> navigationItems = new WeakHashMap<>();
+    private final Set<Object> followHotRows = Collections.synchronizedSet(
+            Collections.newSetFromMap(new WeakHashMap<>()));
     private final Map<View, Integer> hiddenNavigationViews = new WeakHashMap<>();
     private final Map<View, Integer> hiddenHighlightMarks = new WeakHashMap<>();
     private final Set<View> trackedRightSidebarRoots =
@@ -217,6 +216,7 @@ public final class HuyaCompatEntry extends XposedModule {
 
         logInfo("package ready " + param.getPackageName());
         prefs = getRemotePreferences(GlassSettings.PREFS);
+        installUploadControlsEarly(param.getClassLoader());
         installActivityLoaderHook(param.getClassLoader());
     }
 
@@ -233,6 +233,45 @@ public final class HuyaCompatEntry extends XposedModule {
     public boolean onHotReloading(HotReloadingParam param) {
         logInfo("hot reload rejected");
         return false;
+    }
+
+    private void installUploadControlsEarly(ClassLoader classLoader) {
+        boolean monitorEnabled = isEnabled(GlassSettings.KEY_MONITOR_UPLOAD);
+        if (!monitorEnabled) {
+            HookStatus.record(GlassSettings.KEY_MONITOR_UPLOAD, HookStatus.DISABLED, "本次启动时功能开关关闭");
+        }
+        try {
+            Method attach = classLoader.loadClass("android.app.Application")
+                    .getDeclaredMethod("attach", Context.class);
+            trackedHook(attach).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
+                Context context = (Context) chain.getArg(0);
+                Object result = chain.proceed();
+                try {
+                    String version = context.getPackageManager().getPackageInfo(TARGET_PACKAGE, 0).versionName;
+                    boolean authorized = HuyaVersion.supports(version) && isRootAuthorized();
+                    if (authorized) NativeP2pGuard.start(prefs);
+                    if (!monitorEnabled) return result;
+                    if (authorized) {
+                        registerFeature(GlassSettings.KEY_MONITOR_UPLOAD, true, () ->
+                                MonitorUploadControl.install(this::trackedHook, context.getClassLoader(), true));
+                        logInfo("monitor upload control checked after attach before onCreate loader="
+                                + context.getClassLoader().getClass().getName());
+                    } else {
+                        HookStatus.record(GlassSettings.KEY_MONITOR_UPLOAD, HookStatus.FAILED,
+                                "仅适配虎牙 " + HuyaVersion.SUPPORTED + "，且需要模块 Root 已授权");
+                    }
+                } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException | LinkageError failure) {
+                    logFailure(failure);
+                    if (monitorEnabled)
+                        HookStatus.record(GlassSettings.KEY_MONITOR_UPLOAD, HookStatus.FAILED, "启动前校验失败");
+                }
+                return result;
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+            if (monitorEnabled)
+                HookStatus.record(GlassSettings.KEY_MONITOR_UPLOAD, HookStatus.FAILED, "未找到启动前安装接口");
+        }
     }
 
     private synchronized void installActivityLoaderHook(ClassLoader classLoader) {
@@ -264,6 +303,10 @@ public final class HuyaCompatEntry extends XposedModule {
             Method onResume = type.getDeclaredMethod("onResume");
             trackedHook(onResume).intercept(chain -> {
                 Object result = chain.proceed();
+                HookStatus.retryPending();
+                if (hooksInitialized && chain.getThisObject() instanceof Activity) {
+                    NativeP2pGuard.onResume((Activity) chain.getThisObject());
+                }
                 if (hooksInitialized && TARGET_PACKAGE.equals(android.app.Application.getProcessName())
                         && chain.getThisObject() instanceof android.content.Context) {
                     android.content.Context context = (android.content.Context) chain.getThisObject();
@@ -273,6 +316,14 @@ public final class HuyaCompatEntry extends XposedModule {
                         HookStatus.record("daily_automation", HookStatus.REGISTERED, "每日任务调度已创建；按任务开关执行");
                     }
                     dailyAutomation.onOpen(context);
+                }
+                return result;
+            });
+            Method onPause = type.getDeclaredMethod("onPause");
+            trackedHook(onPause).intercept(chain -> {
+                Object result = chain.proceed();
+                if (hooksInitialized && chain.getThisObject() instanceof Activity) {
+                    NativeP2pGuard.onPause((Activity) chain.getThisObject());
                 }
                 return result;
             });
@@ -299,13 +350,17 @@ public final class HuyaCompatEntry extends XposedModule {
         }
         hooksInitialized = true;
         logInfo("initializing with activity loader " + classLoader);
+        NativeP2pGuard.start(prefs);
         registerFeature("quality", true, () -> hookDefaultQuality(classLoader));
+        registerFeature("p2p_control", true, () -> P2pCdnControl.install(this::trackedHook, classLoader));
         registerFeature("mine", true, () -> hookMinePage(classLoader));
         registerFeature("navigation", true, () -> {
             hookNavigationVisibility(classLoader);
             hookHomeHotTab(classLoader);
             hookHomeGameEntry(classLoader);
             hookFollowRelatedVideos(classLoader);
+            hookHomeFeedFilters(classLoader);
+            hookFollowRecommendationRows(classLoader);
         });
         registerFeature("mall_ai_float", true, () -> hookMallAiFloat(classLoader));
         registerFeature("live_menu", true, () -> hookLiveMenu(classLoader));
@@ -324,8 +379,6 @@ public final class HuyaCompatEntry extends XposedModule {
             hookAmsReward(classLoader);
             hookTaskCenterRewards(classLoader);
         });
-        hookAwardRequests(classLoader);
-        hookAdRequestDiagnostics(classLoader);
         registerFeature(GlassSettings.KEY_ADS, ads, () -> {
             hookStartupGuide(classLoader);
             hookDisplayAds(classLoader);
@@ -633,6 +686,84 @@ public final class HuyaCompatEntry extends XposedModule {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             logFailure(failure);
         }
+    }
+
+    private void hookHomeFeedFilters(ClassLoader loader) {
+        try {
+            Class<?> category = loader.loadClass(
+                    "com.duowan.kiwi.list.homepage.tab.classification.ClassificationFragment");
+            Class<?> child = loader.loadClass(
+                    "com.duowan.kiwi.list.homepage.tab.classification.HotChildFragment");
+            Class<?> follow = loader.loadClass("com.duowan.biz.subscribe.impl.tab.newsubscribe.LoginSubscribeFragment");
+            Class<?> mode = loader.loadClass("com.duowan.kiwi.listframe.RefreshListener$RefreshMode");
+            Method refresh = loader.loadClass("com.duowan.kiwi.listframe.BaseFeatureConfigFragment")
+                    .getDeclaredMethod("endRefresh", List.class, mode);
+            trackedHook(refresh).intercept(chain -> {
+                if (!(chain.getArg(0) instanceof List)) return chain.proceed();
+                List<?> original = (List<?>) chain.getArg(0);
+                List<?> visible = original;
+                if (follow.isInstance(chain.getThisObject())) {
+                    visible = filterFollowRecommendations(original);
+                } else if (shouldHide(GlassSettings.NavigationEntry.CATEGORY_VIDEO)
+                        && (category.isInstance(chain.getThisObject()) || child.isInstance(chain.getThisObject()))) {
+                    List<Object> filtered = new ArrayList<>(original);
+                    if (filtered.removeIf(HuyaCompatEntry::isRecommendVideo)) {
+                        visible = filtered;
+                        logInfo("filtered videos from live category list");
+                    }
+                }
+                if (visible == original) return chain.proceed();
+                return chain.proceed(new Object[]{visible, chain.getArg(1)});
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private void hookFollowRecommendationRows(ClassLoader loader) {
+        try {
+            Class<?> mode = loader.loadClass("com.duowan.kiwi.listframe.RefreshListener$RefreshMode");
+            Method refresh = loader.loadClass("com.duowan.biz.subscribe.impl.tab.newsubscribe.LoginSubscribeFragment")
+                    .getDeclaredMethod("endRefresh", List.class, mode, boolean.class);
+            trackedHook(refresh).intercept(chain -> {
+                // Remember recommendations even when hidden pages cache them or later responses replace metadata.
+                // Filtering runs at the base renderer after the host has merged its unchanged lazy cache.
+                Object presenter = field(chain.getThisObject(), "mPresenter");
+                Object cards = field(presenter, "oldRecLineItemList");
+                if (cards instanceof List) followHotRows.addAll((List<?>) cards);
+                Object title = field(presenter, "oldTitleItem");
+                Object footer = field(presenter, "oldCheckAllLabel");
+                if (title != null) followHotRows.add(title);
+                if (footer != null) followHotRows.add(footer);
+                return chain.proceed();
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private List<?> filterFollowRecommendations(List<?> original) {
+        boolean anchors = shouldHide(GlassSettings.NavigationEntry.FOLLOW_RECOMMEND_ANCHOR);
+        boolean hot = shouldHide(GlassSettings.NavigationEntry.FOLLOW_HOT_LIVE);
+        if (!anchors && !hot) return original;
+        List<Object> visible = new ArrayList<>();
+        for (Object line : original) {
+            if (hot && followHotRows.contains(line)) continue;
+            if (anchors && line != null) {
+                try {
+                    Object row = line.getClass().getMethod("getLineItem").invoke(line);
+                    if (row != null && ("com.duowan.biz.subscribe.impl.tab.newsubscribe.component."
+                            + "SubscribeRecommendAnchorListComponent$ViewObject")
+                            .equals(row.getClass().getName())) continue;
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Keep unfamiliar rows supplied by the host.
+                }
+            }
+            visible.add(line);
+        }
+        if (visible.size() == original.size()) return original;
+        logInfo("filtered follow recommendations anchors=" + anchors + " hot=" + hot);
+        return visible;
     }
 
     private void updateNavigationBar(Object bar, Object data) {
@@ -1448,7 +1579,8 @@ public final class HuyaCompatEntry extends XposedModule {
                 });
                 logInfo("hooked recommendation ad injection");
             }
-            Method insertGrid = findMethod(type, "l0", 3);
+            Method insertGrid = type.getDeclaredMethod("o0", List.class,
+                    classLoader.loadClass("com.duowan.HUYA.MHotRecTheme"), Map.class);
             if (insertGrid != null) {
                 trackedHook(insertGrid).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
                     Object result = chain.proceed();
@@ -1732,8 +1864,10 @@ public final class HuyaCompatEntry extends XposedModule {
         if (campaigns) {
             try {
                 Class<?> type = classLoader.loadClass(
-                        "com.duowan.kiwi.livead.impl.adplugin.module.HYRoomPopupPlugin");
-                Method enqueue = findMethod(type, "enqueue", 3);
+                        "com.duowan.kiwi.livebizpopup.impl.AbsLiveRoomPopup");
+                Method enqueue = type.getDeclaredMethod("enqueue", String.class, String.class,
+                        classLoader.loadClass("com.duowan.kiwi.livebizpopup.api."
+                                + "IHYRoomPopupPlugin$IHYChannelAvailabilityCheckCallback"));
                 if (enqueue == null) {
                     return;
                 }
@@ -2190,44 +2324,6 @@ public final class HuyaCompatEntry extends XposedModule {
         }
     }
 
-    private void hookAdRequestDiagnostics(ClassLoader classLoader) {
-        try {
-            Class<?> type = classLoader.loadClass("com.duowan.biz.videoad.impl.HyVideoAdModule");
-            for (Method method : type.getDeclaredMethods()) {
-                if ("goVideoAdWithCallback".equals(method.getName())
-                        || "lambda$onGetAdFail$2".equals(method.getName())) {
-                    trackedHook(method).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-                        logInfo("request entry " + chain.getExecutable().getName());
-                        return chain.proceed();
-                    });
-                }
-            }
-            Method failed = findMethod(type, "onGetAdFail", 8);
-            if (failed != null) {
-                trackedHook(failed).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-                    logInfo("ad request failed: code=" + chain.getArg(5)
-                            + " reason=" + shortString(chain.getArg(6))
-                            + " scene=" + shortString(chain.getArg(2))
-                            + " " + mapSummary(chain.getArg(7)));
-                    return chain.proceed();
-                });
-            }
-            Method parsed = findMethod(type, "parseAdResult", 12);
-            if (parsed != null) {
-                trackedHook(parsed).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-                    logInfo("parseAdResult: ad="
-                            + field(chain.getArg(3), "id")
-                            + " taskResult=" + field(chain.getArg(4), "iRet")
-                            + " " + mapSummary(chain.getArg(11)));
-                    return chain.proceed();
-                });
-            }
-            logInfo("ad request diagnostics installed");
-        } catch (Throwable throwable) {
-            logFailure(throwable);
-        }
-    }
-
     private void hookMiniappAds(ClassLoader classLoader, boolean ads, boolean rewards) {
         try {
             Class<?> type = classLoader.loadClass(TARGET_CLASS);
@@ -2276,17 +2372,9 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private void hookStartupGuide(ClassLoader classLoader) {
         try {
-            Method setVisibility;
-            Method shouldShow;
-            try {
-                Class<?> type = classLoader.loadClass("ryxq.weg");
-                setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
-                shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
-            } catch (ClassNotFoundException | NoSuchMethodException oldGuideAbsent) {
-                Class<?> type = classLoader.loadClass("ryxq.izb");
-                setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
-                shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
-            }
+            Class<?> type = classLoader.loadClass("ryxq.vzb");
+            Method setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
+            Method shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
             trackedHook(setVisibility).intercept(chain -> chain.proceed(new Object[]{false}));
             trackedHook(shouldShow).intercept(chain -> false);
             logInfo("hooked startup guide display");
@@ -2442,42 +2530,6 @@ public final class HuyaCompatEntry extends XposedModule {
         }
     }
 
-    private void hookAwardRequests(ClassLoader classLoader) {
-        try {
-            Class<?> type = classLoader.loadClass(AWARD_MANAGER_CLASS);
-            Method award = findMethod(type, "awardAdTaskIfNeed", 6);
-            if (award != null) {
-                trackedHook(award).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-                    Log.i(TAG, "awardAdTaskIfNeed #" + AWARD_CALLS.incrementAndGet()
-                            + " " + summarizeAwardArgs(chain.getArgs().toArray()));
-                    return chain.proceed();
-                });
-            } else {
-                Log.w(TAG, "awardAdTaskIfNeed/6 not found");
-            }
-            hookAwardMethod(type, "onAwardAdTask", 1);
-            hookAwardMethod(type, "onAwardCommonAdTask", 6);
-            hookAwardMethod(type, "onAwardCommonRewardAdTask", 6);
-            Log.i(TAG, "hooked reward accounting in " + AWARD_MANAGER_CLASS);
-        } catch (Throwable throwable) {
-            Log.w(TAG, "award diagnostics init failed", throwable);
-            logFailure(throwable);
-        }
-    }
-
-    private void hookAwardMethod(Class<?> type, String name, int parameterCount) {
-        Method method = findMethod(type, name, parameterCount);
-        if (method == null) {
-            Log.w(TAG, "award method not found " + name + "/" + parameterCount);
-            return;
-        }
-        trackedHook(method).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-            Log.i(TAG, name + " #" + AWARD_CALLS.incrementAndGet()
-                    + " " + summarizeAwardArgs(chain.getArgs().toArray()));
-            return chain.proceed();
-        });
-    }
-
     private void hookSplash(ClassLoader classLoader) {
         try {
             Class<?> type = classLoader.loadClass(AD_SPLASH_FRAGMENT_CLASS);
@@ -2620,30 +2672,6 @@ public final class HuyaCompatEntry extends XposedModule {
         value.append(" listener=").append(identity(args[4]));
         if (args[5] != null) {
             value.append(" arg5=").append(shortString(args[5]));
-        }
-        return value.toString();
-    }
-
-    private static String summarizeAwardArgs(Object[] args) {
-        StringBuilder value = new StringBuilder();
-        value.append("thread=").append(Thread.currentThread().getName());
-        if (args.length > 0) {
-            value.append(" arg0=").append(shortString(args[0]));
-        }
-        if (args.length > 1) {
-            value.append(" map=").append(mapSummary(args[1]));
-        }
-        if (args.length > 2) {
-            value.append(" ad=").append(field(args[2], "id"));
-        }
-        if (args.length > 3) {
-            value.append(" listener=").append(identity(args[3]));
-        }
-        if (args.length > 4) {
-            value.append(" arg4=").append(shortString(args[4]));
-        }
-        if (args.length > 5) {
-            value.append(" task=").append(shortString(args[5]));
         }
         return value.toString();
     }

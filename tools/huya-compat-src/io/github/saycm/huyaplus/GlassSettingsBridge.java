@@ -13,6 +13,9 @@ public final class GlassSettingsBridge {
     private static volatile XposedService boundService;
     private static volatile Connected callback;
     private static boolean registered;
+    private static Connected notifiedCallback;
+    private static SharedPreferences notifiedPreferences;
+    private static boolean notified;
 
     public interface Connected {
         void onConnected(SharedPreferences prefs);
@@ -25,39 +28,64 @@ public final class GlassSettingsBridge {
         callback = current;
         SharedPreferences prefs = connected;
         if (prefs != null) {
-            if (current != null) {
-                current.onConnected(prefs);
-            }
+            notifyConnected();
             return;
         }
         if (registered) {
+            if (boundService != null) readPreferences(boundService);
             return;
         }
         registered = true;
         XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
             @Override
             public void onServiceBind(XposedService service) {
-                try {
+                synchronized (GlassSettingsBridge.class) {
                     boundService = service;
-                    connected = service.getRemotePreferences(GlassSettings.PREFS);
-                    Connected listener = callback;
-                    if (listener != null) {
-                        listener.onConnected(connected);
-                    }
-                } catch (RuntimeException failure) {
-                    Log.w(TAG, "remote preferences unavailable", failure);
+                    readPreferences(service);
                 }
             }
 
             @Override
             public void onServiceDied(XposedService service) {
-                if (boundService != service) return;
-                boundService = null;
-                connected = null;
-                Connected listener = callback;
-                if (listener != null) listener.onConnected(null);
+                synchronized (GlassSettingsBridge.class) {
+                    if (boundService != service) return;
+                    boundService = null;
+                    connected = null;
+                    notifyConnected();
+                }
             }
         });
+    }
+
+    private static void readPreferences(XposedService service) {
+        SharedPreferences prefs;
+        try {
+            prefs = service.getRemotePreferences(GlassSettings.PREFS);
+            if (prefs == null) throw new IllegalStateException("remote preferences returned null");
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "remote preferences unavailable", failure);
+            if (boundService != service) return;
+            connected = null;
+            notifyConnected();
+            return;
+        }
+        if (boundService != service) return;
+        connected = prefs;
+        notifyConnected();
+    }
+
+    private static void notifyConnected() {
+        Connected listener = callback;
+        SharedPreferences prefs = connected;
+        if (listener == null || (notified && notifiedCallback == listener && notifiedPreferences == prefs)) return;
+        notified = true;
+        notifiedCallback = listener;
+        notifiedPreferences = prefs;
+        try {
+            listener.onConnected(prefs);
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "settings connection callback failed", failure);
+        }
     }
 
     public static SharedPreferences get() {

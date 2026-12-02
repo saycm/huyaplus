@@ -193,14 +193,8 @@ final class HuyaTaskClient {
                 }
                 return null;
             });
-            Method requestFactory;
-            try {
-                requestFactory = loader.loadClass("ryxq.ev6").getMethod(
-                        "a", packetType, int.class, int.class, Number.class, callbackType);
-            } catch (ClassNotFoundException | NoSuchMethodException oldFactoryAbsent) {
-                requestFactory = loader.loadClass("ryxq.d05").getMethod(
-                        "a", packetType, int.class, int.class, Number.class, callbackType);
-            }
+            Method requestFactory = loader.loadClass("ryxq.g05").getMethod(
+                    "a", packetType, int.class, int.class, Number.class, callbackType);
             Object nativeRequest = requestFactory.invoke(null, packet, 0, 15000, null, callback);
             nativeRequest.getClass().getMethod("execute").invoke(nativeRequest);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
