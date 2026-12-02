@@ -36,21 +36,13 @@
     <string name="feature_recommend_video">过滤首页推荐视频</string>
     <string name="feature_recommend_video_desc">隐藏推荐页带「视频」角标的普通视频卡片</string>
     <string name="feature_live_cards">直播间推广卡片</string>
-    <string name="feature_live_cards_desc">横幅、浮窗和公屏弹窗</string>
     <string name="feature_live_landscape_mark">横屏隐藏名场面</string>
-    <string name="feature_live_landscape_mark_desc">横屏时隐藏名场面按钮，竖屏不受影响</string>
     <string name="feature_live_landscape_sidebar">横屏隐藏右侧推广栏</string>
-    <string name="feature_live_landscape_sidebar_desc">横屏时隐藏去领取、抽手机、AI 工坊等悬浮入口</string>
     <string name="feature_live_cart">隐藏小黄车</string>
-    <string name="feature_live_cart_desc">隐藏直播间底栏的购物入口</string>
     <string name="feature_live_red_packet">隐藏红包悬浮窗</string>
-    <string name="feature_live_red_packet_desc">隐藏直播间画面右侧的去领取红包入口</string>
     <string name="feature_live_week_star">关闭周星组件</string>
-    <string name="feature_live_week_star_desc">关闭直播间右上角的周星任务组件</string>
     <string name="feature_live_ad_banner">屏蔽直播间广告横幅</string>
-    <string name="feature_live_ad_banner_desc">收起直播间底部的原生广告横幅</string>
     <string name="feature_live_ad_float">屏蔽直播间广告浮层</string>
-    <string name="feature_live_ad_float_desc">隐藏公屏旁边的悬浮广告和原生推广层</string>
     <string name="feature_rewards">奖励广告直接完成</string>
     <string name="feature_rewards_desc">点击领取后跳过广告视频直接发放</string>
     <string name="feature_vip_ads">会员免直播广告</string>
@@ -99,4 +91,10 @@
     <string name="mine_shortcuts">快捷入口</string>
     <string name="mine_game_services">游戏服务</string>
     <string name="mine_more_services">更多服务</string>
+    <string name="feature_p2p_experiment">停用直播 P2P（实验）</string>
+    <string name="feature_p2p_experiment_desc">默认关闭，重启虎牙后按此设置生效。优先走 CDN，并停止已适配的 P2P 节点维护和内容转发；悬浮窗可实时切换。总上行仍含正常请求与确认包。</string>
+    <string name="feature_p2p_overlay">显示 P2P 悬浮窗</string>
+    <string name="feature_p2p_overlay_desc">默认关闭，返回虎牙后生效。分别显示虎牙总上行与已适配 P2P 统计，总上行包含普通网络请求；SDK 为 0 不代表没有其他上传。隐藏悬浮窗不改变拦截状态。</string>
+    <string name="feature_monitor_upload">停用统计与监控上报（实验）</string>
+    <string name="feature_monitor_upload_desc">默认关闭，修改后重启虎牙生效。适配 13.5.81，停止已适配的虎牙统计、监控批次、广告指标与配置回执。保留已有磁盘缓存，关闭并重启后可能补传。与 P2P 开关独立。</string>
 </resources>

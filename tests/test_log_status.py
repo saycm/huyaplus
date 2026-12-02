@@ -27,6 +27,8 @@ for line in sys.stdin:
 '''
 
 SOURCES = {
+    'android/util/Log.java': 'package android.util; public class Log {public static int w(String t,String m,Throwable... v){return 0;}}',
+
     'android/os/Bundle.java': '''package android.os;
 public class Bundle {
  final java.util.Map<String,Object> values=new java.util.HashMap<>();

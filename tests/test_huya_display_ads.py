@@ -19,6 +19,12 @@ DISPLAY_SOURCES.update({name: NAVIGATION_FIXTURES[name] for name in (
     "android/view/View.java",
 )})
 DISPLAY_SOURCES.update({
+    "com/duowan/HUYA/MHotRecTheme.java": """package com.duowan.HUYA;
+public class MHotRecTheme {
+ public java.util.List<?> vItems;
+ public MHotRecTheme(java.util.List<?> items){vItems=items;}
+}
+""",
     "com/duowan/kiwi/livead/api/adplugin/event/IPresenterAdEvent.java": """
 package com.duowan.kiwi.livead.api.adplugin.event;
 public interface IPresenterAdEvent {
@@ -237,16 +243,16 @@ public class HYExtRightTopWindowModeManager {
  }
 }
 """,
-    "com/duowan/kiwi/livead/api/adplugin/api/IHYRoomPopupPlugin.java": """
-package com.duowan.kiwi.livead.api.adplugin.api;
+    "com/duowan/kiwi/livebizpopup/api/IHYRoomPopupPlugin.java": """
+package com.duowan.kiwi.livebizpopup.api;
 public interface IHYRoomPopupPlugin {
  interface IHYChannelAvailabilityCheckCallback {}
 }
 """,
-    "com/duowan/kiwi/livead/impl/adplugin/module/HYRoomPopupPlugin.java": """
-package com.duowan.kiwi.livead.impl.adplugin.module;
-import com.duowan.kiwi.livead.api.adplugin.api.IHYRoomPopupPlugin.IHYChannelAvailabilityCheckCallback;
-public class HYRoomPopupPlugin {
+    "com/duowan/kiwi/livebizpopup/impl/AbsLiveRoomPopup.java": """
+package com.duowan.kiwi.livebizpopup.impl;
+import com.duowan.kiwi.livebizpopup.api.IHYRoomPopupPlugin.IHYChannelAvailabilityCheckCallback;
+public class AbsLiveRoomPopup {
  public int queuedCards;
  public void enqueue(String id,String data,IHYChannelAvailabilityCheckCallback callback){
   queuedCards++;
@@ -316,8 +322,8 @@ public class BaseRecommendPresenter {
  private List<Object> getGridGameCardItemList(List<Object> prefix,List<?> items,Map<?,?> bigCards){
   return new ArrayList<>(items);
  }
- public void l0(List<Object> output,Object cards,Map<?,?> bigCards){
-  output.addAll((List<?>)cards);
+ public void o0(List<Object> output,com.duowan.HUYA.MHotRecTheme cards,Map<?,?> bigCards){
+  output.addAll(cards.vItems);
  }
 }
 """,
@@ -441,8 +447,8 @@ import com.duowan.kiwi.universalslide.impl.adapter.UniversalSlideAdapter;
 import com.duowan.HUYA.UserRecItem;
 import com.duowan.kiwi.popup.api.PopupItem;
 import com.duowan.kiwi.popup.impl.PopupModule;
-import com.duowan.kiwi.livead.impl.adplugin.module.HYRoomPopupPlugin;
-import com.duowan.kiwi.livead.api.adplugin.api.IHYRoomPopupPlugin.IHYChannelAvailabilityCheckCallback;
+import com.duowan.kiwi.livebizpopup.impl.AbsLiveRoomPopup;
+import com.duowan.kiwi.livebizpopup.api.IHYRoomPopupPlugin.IHYChannelAvailabilityCheckCallback;
 import com.duowan.HUYA.ActCommEnt;
 import com.duowan.kiwi.passage.api.view.floatwindow.IFloatWindowContainer;
 import com.huya.oak.miniapp.container.internal.MiniAppPopupFragment;
@@ -826,7 +832,7 @@ public class DisplayAdsTest {
    call(task,"setData",new Class<?>[]{List.class},input);
    check(task.items.size()==2,"Task progress banners must retain their data");
   }else if(args[0].equals("live-floating-ads")){
-   HYRoomPopupPlugin plugin=new HYRoomPopupPlugin();
+   AbsLiveRoomPopup plugin=new AbsLiveRoomPopup();
    Class<?>[] types={String.class,String.class,IHYChannelAvailabilityCheckCallback.class};
    for(String id:new String[]{"floatball_ad_example_1","floatball_ad_example_2"}){
     call(plugin,"enqueue",types,id,"{}",null);
@@ -876,8 +882,8 @@ public class DisplayAdsTest {
    LineItem first=normalLine(),last=normalLine();
    ArrayList<LineItem> output=new ArrayList<>();
    output.add(first);
-   call(presenter,"l0",new Class<?>[]{List.class,Object.class,Map.class},
-    output,new ArrayList<>(Arrays.asList(nativeAd(),last)),new HashMap<>());
+   call(presenter,"o0",new Class<?>[]{List.class,com.duowan.HUYA.MHotRecTheme.class,Map.class},
+    output,new com.duowan.HUYA.MHotRecTheme(new ArrayList<>(Arrays.asList(nativeAd(),last))),new HashMap<>());
    check(output.equals(Arrays.asList(first,last)),
     "Grid ads must be removed after either recommendation build path: "+output.size());
   }else if(args[0].equals("immerse")){

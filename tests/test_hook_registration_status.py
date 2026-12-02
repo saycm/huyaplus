@@ -25,6 +25,7 @@ public final class HookStatus {
  public static final String REGISTERED="registered",PARTIAL="partial",DISABLED="disabled",WAITING="waiting",FAILED="failed";
  public static final Map<String,String> states=new HashMap<>(),reasons=new HashMap<>();
  public static void start(android.content.Context context,String process){}
+ public static void retryPending(){}
  public static boolean validState(String state){return true;}
  public static void record(String feature,String state,String reason){states.put(feature,state);reasons.put(feature,reason);}
 }

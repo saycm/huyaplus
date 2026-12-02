@@ -340,7 +340,7 @@ public class HyLotteryAdAwardManager {
  public static class CompanionType {public HyLotteryAdAwardManager getInstance(){return new HyLotteryAdAwardManager();}}
  public void onAwardCommonAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
   if(!"ad-task".equals(id)||watch!=0||!"6324".equals(req))throw new AssertionError("native video request fields");
-  calls++;listener.onReward();boolean success=!"video-denied".equals(ryxq.ev6.mode);
+  calls++;listener.onReward();boolean success=!"video-denied".equals(ryxq.g05.mode);
   listener.onRewarded(success,sdk,"");listener.onRewarded(success,sdk,"");
  }
  public void onAwardCommonRewardAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
@@ -351,9 +351,9 @@ public class HyLotteryAdAwardManager {
 public interface ILoginModule {boolean isLogin();long getUid();}''',
             "com/duowan/kiwi/base/login/api/ILoginComponent.java": '''package com.duowan.kiwi.base.login.api;
 public interface ILoginComponent {ILoginModule getLoginModule();}''',
-            "ryxq/xxe.java": '''package ryxq;
+            "ryxq/bxa.java": '''package ryxq;
 import com.duowan.kiwi.base.login.api.*;
-public class xxe {public static long uid=12;
+public class bxa {public static long uid=12;
  public static Object i(Class<?> type){
   return (ILoginComponent)()->new ILoginModule(){
    public boolean isLogin(){return uid>0;}public long getUid(){return uid;}};}}''',
@@ -369,22 +369,22 @@ public class WupHelper {public static com.duowan.HUYA.UserId identity=new com.du
  public static com.duowan.HUYA.UserId getUserId(){return identity;}}''',
             "com/duowan/jce/wup/UniPacket.java": '''package com.duowan.jce.wup;
 public class UniPacket {public byte[] data;public void decode(byte[] bytes){data=bytes;}}''',
-            "ryxq/zu6.java": '''package ryxq;public class zu6 {}''',
+            "ryxq/b05.java": '''package ryxq;public class b05 {}''',
             "com/huya/kiwi/crossplatform/common/wup/HybridJceCallback.java": '''package com.huya.kiwi.crossplatform.common.wup;
-public interface HybridJceCallback {void onResponse(byte[] bytes);void onTraceId(String id);void a(ryxq.zu6 error);}''',
-            "ryxq/ev6.java": '''package ryxq;
+public interface HybridJceCallback {void onResponse(byte[] bytes);void onTraceId(String id);void a(ryxq.b05 error);}''',
+            "ryxq/g05.java": '''package ryxq;
 import com.duowan.jce.wup.UniPacket;import com.huya.kiwi.crossplatform.common.wup.HybridJceCallback;
 import io.github.saycm.huyaplus.NativeTransportTest;
-public class ev6 {
+public class g05 {
  public static int count;public static String mode="success";UniPacket packet;HybridJceCallback callback;
- public static ev6 a(UniPacket p,int retry,int timeout,Number channel,HybridJceCallback c){
+ public static g05 a(UniPacket p,int retry,int timeout,Number channel,HybridJceCallback c){
   if(retry!=0||timeout!=15000||channel!=null)throw new AssertionError("native retry/timeout");
-  ev6 r=new ev6();r.packet=p;r.callback=c;return r;}
+  g05 r=new g05();r.packet=p;r.callback=c;return r;}
  public void execute(){count++;NativeTransportTest.verify(packet.data);callback.onTraceId("ignored");
-  if("error".equals(mode)){callback.a(new zu6());return;}
+  if("error".equals(mode)){callback.a(new b05());return;}
   if("malformed".equals(mode)){callback.onResponse(new byte[]{1});return;}
   byte[] response=NativeTransportTest.response();
-  if("video-account".equals(mode))xxe.uid=13;
+  if("video-account".equals(mode))bxa.uid=13;
   callback.onResponse(response);callback.onResponse(response);}
 }''',
             "io/github/saycm/huyaplus/NativeTransportTest.java": '''package io.github.saycm.huyaplus;
@@ -415,8 +415,8 @@ public class NativeTransportTest {
   byte[] raw=TaskWire.encode(packet);return ByteBuffer.allocate(raw.length+4).putInt(raw.length+4).put(raw).array();
  }
  public static void main(String[] args){
-  ryxq.ev6.mode=args[0];
-  if("logout".equals(args[0]))ryxq.xxe.uid=0;
+  ryxq.g05.mode=args[0];
+  if("logout".equals(args[0]))ryxq.bxa.uid=0;
   if("changed".equals(args[0]))com.duowan.biz.wup.WupHelper.identity.lUid=13;
   if(args[0].startsWith("video-")){
    servant="wupui";endpoint="getCommAdPannel";field=1;value=19;
@@ -430,7 +430,7 @@ public class NativeTransportTest {
    if(accepted[0]!=success)throw new AssertionError("video outcome not server-confirmed");
    int expected=args[0].equals("video-normal")||args[0].equals("video-denied")?1:0;
    if(com.duowan.biz.videoad.impl.HyLotteryAdAwardManager.calls!=expected)throw new AssertionError("unsafe/duplicate award");
-   if(args[0].equals("video-off")&&ryxq.ev6.count!=0)throw new AssertionError("off video requested network");
+   if(args[0].equals("video-off")&&ryxq.g05.count!=0)throw new AssertionError("off video requested network");
    return;
   }
   int[] calls={0},code={999};
@@ -445,23 +445,12 @@ public class NativeTransportTest {
   if("click".equals(args[0]))request.field(2,
    "https://huya.com?hyaction=welfarepage&fromid=goldtask&taskid=15");
   ClassLoader loader=NativeTransportTest.class.getClassLoader();
-  if("current-version".equals(args[0])){
-   loader=new ClassLoader(loader){
-    @Override public Class<?> loadClass(String name)throws ClassNotFoundException{
-     switch(name){
-      case "ryxq.xxe": case "ryxq.ev6": return Object.class;
-      case "ryxq.fwa": return ryxq.xxe.class;
-      case "ryxq.d05": return ryxq.ev6.class;
-      default: return super.loadClass(name);
-     }
-    }
-   };
-  }
+
   new HuyaTaskClient(loader).send(12,servant,function,
    request,(body,result)->{calls[0]++;code[0]=result;});
   if(calls[0]!=1)throw new AssertionError("callback delivered "+calls[0]+" times");
   boolean rejected=Arrays.asList("logout","changed","download","widget-report").contains(args[0]);
-  if(rejected&&ryxq.ev6.count!=0)throw new AssertionError("unsafe request dispatched");
+  if(rejected&&ryxq.g05.count!=0)throw new AssertionError("unsafe request dispatched");
   boolean shouldSucceed=Arrays.asList("success","current-version","progress","coop","click").contains(args[0]);
   if((!shouldSucceed)!=(code[0]!=0))throw new AssertionError("response status");
  }

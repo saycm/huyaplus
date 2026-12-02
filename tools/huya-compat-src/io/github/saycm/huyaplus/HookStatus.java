@@ -2,6 +2,7 @@ package io.github.saycm.huyaplus;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -22,6 +23,7 @@ final class HookStatus {
     private static final long STARTED = System.currentTimeMillis();
     private static final Map<String, Bundle> features = new LinkedHashMap<>();
     private static Context context;
+    private static boolean pending;
 
     static synchronized void start(Context current, String processName) {
         if (current == null || !MAIN_PROCESS.equals(processName)) return;
@@ -38,6 +40,10 @@ final class HookStatus {
         entry.putString("reason", reason == null ? "" : reason);
         features.put(feature, entry);
         publish();
+    }
+
+    static synchronized void retryPending() {
+        if (pending) publish();
     }
 
     static boolean validState(String state) {
@@ -94,11 +100,13 @@ final class HookStatus {
             case "vip_4k": return "VIP 4K 实验";
             case "daily_automation": return "每日任务调度";
             case "activation": return "模块启用校验";
+            case "block_monitor_upload": return "统计上报拦截";
             default: return feature;
         }
     }
 
     private static void publish() {
+        pending = true;
         if (context == null) return;
         Bundle status = new Bundle();
         status.putString("process", MAIN_PROCESS);
@@ -106,8 +114,14 @@ final class HookStatus {
         status.putLong("started", STARTED);
         status.putLong("updated", System.currentTimeMillis());
         status.putParcelableArrayList("features", new ArrayList<>(features.values()));
-        try { context.getContentResolver().call(TaskLogProvider.URI, "hook_status", null, status); }
-        catch (RuntimeException unavailable) { /* A status display must not stop host hooks. */ }
+        try {
+            if (context.getContentResolver().call(TaskLogProvider.URI, "hook_status", null, status) == null) {
+                throw new IllegalStateException("hook_status returned null");
+            }
+            pending = false;
+        } catch (RuntimeException unavailable) {
+            Log.w("FuckAD", "Hook status publication pending", unavailable);
+        }
     }
 
     private HookStatus() {}

@@ -14,10 +14,10 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.HashMap;
 import java.util.Map;
 
 public final class AppDetailActivity extends Activity {
+    private static final String PENDING_PREFIX = "detail_pending/";
     private static final int[] QUALITY_BITRATES = {
             -1, 500, 2000, LiveQuality.BLUE_RAY
     };
@@ -33,8 +33,7 @@ public final class AppDetailActivity extends Activity {
     private Button qualityButton;
     private TextView hookStatus;
     private boolean serviceConnected;
-    private final Map<String, Boolean> pending = new HashMap<>();
-    private final Map<String, Integer> pendingIntegers = new HashMap<>();
+    private boolean syncing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -87,6 +86,9 @@ public final class AppDetailActivity extends Activity {
         bindSwitch(R.id.switch_rewards_value, GlassSettings.KEY_REWARDS);
         bindSwitch(R.id.switch_vip_ads_value, GlassSettings.KEY_VIP_ADS);
         bindSwitch(R.id.switch_vip_4k_value, GlassSettings.KEY_VIP_4K);
+        bindSwitch(R.id.switch_p2p_experiment_value, GlassSettings.KEY_P2P_EXPERIMENT);
+        bindSwitch(R.id.switch_p2p_overlay_value, GlassSettings.KEY_P2P_OVERLAY);
+        bindSwitch(R.id.switch_monitor_upload_value, GlassSettings.KEY_MONITOR_UPLOAD);
     }
 
     @Override protected void onResume() {
@@ -127,9 +129,13 @@ public final class AppDetailActivity extends Activity {
         Switch toggle = (Switch) findViewById(id);
         toggle.setChecked(prefs.getBoolean(key, GlassSettings.defaultEnabled(key)));
         toggle.setOnCheckedChangeListener((button, checked) -> {
-            prefs.edit().putBoolean(key, checked).apply();
-            if (!serviceConnected) {
-                pending.put(key, checked);
+            if (syncing) return;
+            SharedPreferences local = getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
+            local.edit().putBoolean(key, checked)
+                    .putBoolean(PENDING_PREFIX + key, true).apply();
+            if (serviceConnected && !publishPending(prefs)) {
+                serviceConnected = false;
+                prefs = local;
             }
         });
     }
@@ -141,27 +147,54 @@ public final class AppDetailActivity extends Activity {
             prefs = getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
             return;
         }
-        prefs = remote;
-        serviceConnected = true;
-        for (Map.Entry<String, Boolean> entry : pending.entrySet()) {
-            remote.edit().putBoolean(entry.getKey(), entry.getValue()).apply();
-        }
-        pending.clear();
-        for (Map.Entry<String, Integer> entry : pendingIntegers.entrySet()) {
-            remote.edit().putInt(entry.getKey(), entry.getValue()).apply();
-        }
-        pendingIntegers.clear();
+        serviceConnected = publishPending(remote);
+        prefs = serviceConnected ? remote : getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
         syncSwitch(R.id.switch_ads_value, GlassSettings.KEY_ADS);
         syncSwitch(R.id.switch_recommend_video_value, GlassSettings.KEY_RECOMMEND_VIDEO);
         syncSwitch(R.id.switch_rewards_value, GlassSettings.KEY_REWARDS);
         syncSwitch(R.id.switch_vip_ads_value, GlassSettings.KEY_VIP_ADS);
         syncSwitch(R.id.switch_vip_4k_value, GlassSettings.KEY_VIP_4K);
+        syncSwitch(R.id.switch_p2p_experiment_value, GlassSettings.KEY_P2P_EXPERIMENT);
+        syncSwitch(R.id.switch_p2p_overlay_value, GlassSettings.KEY_P2P_OVERLAY);
+        syncSwitch(R.id.switch_monitor_upload_value, GlassSettings.KEY_MONITOR_UPLOAD);
         updateQualityButton();
+    }
+
+    private boolean publishPending(SharedPreferences remote) {
+        SharedPreferences local = getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
+        Map<String, ?> values = local.getAll();
+        SharedPreferences.Editor clear = local.edit();
+        try {
+            SharedPreferences.Editor update = null;
+            for (Map.Entry<String, ?> entry : values.entrySet()) {
+                String marker = entry.getKey();
+                if (!marker.startsWith(PENDING_PREFIX) || !Boolean.TRUE.equals(entry.getValue())) continue;
+                String key = marker.substring(PENDING_PREFIX.length());
+                Object value = values.get(key);
+                if (!(value instanceof Boolean) && !(value instanceof Integer)) continue;
+                if (update == null) update = remote.edit();
+                if (value instanceof Boolean) update.putBoolean(key, (Boolean) value);
+                else update.putInt(key, (Integer) value);
+                clear.remove(marker);
+            }
+            if (update != null) {
+                if (!update.commit()) return false;
+                clear.apply();
+            }
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private void syncSwitch(int id, String key) {
         Switch toggle = (Switch) findViewById(id);
-        toggle.setChecked(prefs.getBoolean(key, GlassSettings.defaultEnabled(key)));
+        syncing = true;
+        try {
+            toggle.setChecked(prefs.getBoolean(key, GlassSettings.defaultEnabled(key)));
+        } finally {
+            syncing = false;
+        }
     }
 
     private void showQualityDialog() {
@@ -174,9 +207,12 @@ public final class AppDetailActivity extends Activity {
                 .setTitle(R.string.default_quality_picker)
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     int bitrate = QUALITY_BITRATES[which];
-                    prefs.edit().putInt(GlassSettings.KEY_LIVE_QUALITY, bitrate).apply();
-                    if (!serviceConnected) {
-                        pendingIntegers.put(GlassSettings.KEY_LIVE_QUALITY, bitrate);
+                    SharedPreferences local = getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
+                    local.edit().putInt(GlassSettings.KEY_LIVE_QUALITY, bitrate)
+                            .putBoolean(PENDING_PREFIX + GlassSettings.KEY_LIVE_QUALITY, true).apply();
+                    if (serviceConnected && !publishPending(prefs)) {
+                        serviceConnected = false;
+                        prefs = local;
                     }
                     updateQualityButton();
                     dialog.dismiss();

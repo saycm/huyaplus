@@ -345,6 +345,7 @@ final class DailyAutomation {
                 }
             }
             requireSyncReply(context.getContentResolver().call(TaskLogProvider.URI, "sync_complete", null, null));
+            HookStatus.retryPending();
             syncFailureLogged = false;
         } catch (RuntimeException failure) {
             failed = true;
@@ -373,15 +374,8 @@ final class DailyAutomation {
         if (callbacksInstalled) return;
         Class<?> response = loader.loadClass("com.duowan.taf.jce.JceStruct");
         Class<?> error = loader.loadClass("com.huya.mtp.data.exception.DataException");
-        Method success;
-        Method failedMethod;
-        try {
-            success = loader.loadClass("ryxq.jd8").getDeclaredMethod("onResponse", response, boolean.class);
-            failedMethod = loader.loadClass("ryxq.oe6").getDeclaredMethod("onError", error, boolean.class);
-        } catch (ClassNotFoundException | NoSuchMethodException oldCallbacksAbsent) {
-            success = loader.loadClass("ryxq.yy5").getDeclaredMethod("onResponse", response, boolean.class);
-            failedMethod = loader.loadClass("ryxq.xp4").getDeclaredMethod("onError", error, boolean.class);
-        }
+        Method success = loader.loadClass("ryxq.cz5").getDeclaredMethod("onResponse", response, boolean.class);
+        Method failedMethod = loader.loadClass("ryxq.bq4").getDeclaredMethod("onError", error, boolean.class);
         module.hook(success).intercept(chain -> {
             Pending pending = requests.get(chain.getThisObject());
             if (pending == null) return chain.proceed();
@@ -758,9 +752,10 @@ final class DailyAutomation {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             sender.finishDiceGift(false, "免费虎粮接口不可用");
         }
+        // Room, stock, metadata fallback and receipt deadlines, four gaps, then deadline slack.
         handler.postDelayed(() -> {
             if (sender.diceGiftReply == reply) sender.finishDiceGift(false, "赠送结果未确认，不自动重发");
-        }, 85000L + sender.requestInterval * 4);
+        }, 20000L * 2 + 30000L * 2 + sender.requestInterval * 4 + 1000L);
     }
 
     private void finishDiceGift(boolean success, String detail) {
@@ -875,9 +870,9 @@ final class DailyAutomation {
         body.getClass().getField("lPid").setLong(body, presenter);
         body.getClass().getField("lHomeOwnerUid").setLong(body, presenter);
         body.getClass().getField("eTempleteType").setInt(body,
-                cardPackageOption("ryxq.mfg", "ryxq.ozb", "d"));
+                cardPackageOption("ryxq.b0c", "d"));
         body.getClass().getField("eSource").setInt(body,
-                cardPackageOption("ryxq.nh3", "ryxq.nn2", "f"));
+                cardPackageOption("ryxq.on2", "f"));
         String target = "直播间 " + room;
         request("com.duowan.biz.wup.gamelive.GameLiveWupFunction$z", body, "免费库存", target, round, response -> {
             try {
@@ -912,15 +907,6 @@ final class DailyAutomation {
                 nextGiftRoomLater(round, 1200L);
             }
         });
-    }
-
-    private int cardPackageOption(String legacyClass, String currentClass, String field)
-            throws ReflectiveOperationException {
-        try {
-            return cardPackageOption(legacyClass, field);
-        } catch (ClassNotFoundException | NoSuchFieldException | NoSuchMethodException oldOptionAbsent) {
-            return cardPackageOption(currentClass, field);
-        }
     }
 
     private int cardPackageOption(String className, String field) throws ReflectiveOperationException {

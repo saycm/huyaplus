@@ -123,7 +123,8 @@ final class DiceMissionRunner {
         }
         int id = ++requestId;
         waiting = true;
-        host.later(95000 + interval * (task.freeGrain() ? 5 : 4), () -> {
+        // Free grain needs its 101s + four-gap deadline, one dispatch gap, then 1s slack.
+        host.later(task.freeGrain() ? 102000L + interval * 5 : 95000 + interval * 4, () -> {
             if (waiting && requestId == id) stop("动作结果未确认，停止本轮且不重试");
         });
         try {
