@@ -9,7 +9,7 @@ from test_huya_loader_lifecycle import ROOT, JDK, SDK, EXE
 
 
 class TaskSequenceTest(unittest.TestCase):
-    def test_badges_run_before_task_center_and_gifts(self):
+    def test_badges_and_task_center_run_independently_before_gifts(self):
         sources = dict(DAILY_SOURCES)
         sources["android/os/Handler.java"] = sources["android/os/Handler.java"].replace(
             "static long now;", "public static long now;")
@@ -160,6 +160,7 @@ final class HuyaTaskClient {
   reply.complete(false,"unused");
  }
  void send(long account,String servant,String function,TaskWire.Struct req,NativeTaskRunner.Reply reply){
+  if(function.equals("getMiniGameTaskList")){reply.complete(new TaskWire.Struct(),0);return;}
   calls.add(function);times.add(Handler.now);
   TaskWire.Struct response=new TaskWire.Struct();
   if(function.equals("executeUserSign")){
@@ -428,19 +429,22 @@ public class SequenceTest {
    return;
   }
   Handler.advance(999);
-  if(!HuyaTaskClient.calls.isEmpty()||ryxq.TestServer.lists!=1)
-    throw new AssertionError("badges did not start before task center requests");
-  Handler.advance(28001);
-  if(engine.isIdle()||HuyaTaskClient.calls.contains("executeUserSign"))
-    throw new AssertionError("task center started before badges completed");
-  Handler.advance(51000);
-  if(!HuyaTaskClient.calls.equals(java.util.Arrays.asList(
-     "queryFansGroupTaskInfo","queryFansGroupTaskInfo","executeUserSign","getJumpGameTaskList","getJumpGameModule")))
-    throw new AssertionError("unexpected phases "+HuyaTaskClient.calls);
-  if(HuyaTaskClient.times.get(2)-HuyaTaskClient.times.get(1)<5000
-    ||HuyaTaskClient.times.get(3)-HuyaTaskClient.times.get(2)<6000
-    ||HuyaTaskClient.times.get(4)-HuyaTaskClient.times.get(3)<5000)
-    throw new AssertionError("phase interval ignored "+HuyaTaskClient.times);
+  if(!HuyaTaskClient.calls.contains("executeUserSign")||ryxq.TestServer.lists!=1)
+    throw new AssertionError("badges and task center did not start independently");
+  Handler.advance(79001);
+  for(String call:java.util.List.of("executeUserSign","getJumpGameTaskList","getJumpGameModule")){
+   if(java.util.Collections.frequency(HuyaTaskClient.calls,call)!=1)
+    throw new AssertionError("missing or repeated independent phase "+HuyaTaskClient.calls);
+  }
+  if(java.util.Collections.frequency(HuyaTaskClient.calls,"queryFansGroupTaskInfo")!=2)
+    throw new AssertionError("badge welfare phases missing "+HuyaTaskClient.calls);
+  int sign=HuyaTaskClient.calls.indexOf("executeUserSign"),tasks=HuyaTaskClient.calls.indexOf("getJumpGameTaskList"),
+   dice=HuyaTaskClient.calls.indexOf("getJumpGameModule"),badge=HuyaTaskClient.calls.indexOf("queryFansGroupTaskInfo"),
+   lastBadge=HuyaTaskClient.calls.lastIndexOf("queryFansGroupTaskInfo");
+  if(HuyaTaskClient.times.get(tasks)-HuyaTaskClient.times.get(sign)<6000
+    ||HuyaTaskClient.times.get(dice)-HuyaTaskClient.times.get(tasks)<5000
+    ||HuyaTaskClient.times.get(lastBadge)-HuyaTaskClient.times.get(badge)<5000)
+    throw new AssertionError("per-tree phase interval ignored "+HuyaTaskClient.times);
   if(ryxq.TestServer.lists!=1||ryxq.TestServer.signs!=2)
     throw new AssertionError("missing badge sign requests");
   Handler.advance(820000);
@@ -458,7 +462,7 @@ public class SequenceTest {
     throw new AssertionError("same-day dice monitor failed to restart");
  }
 }"""
-        with tempfile.TemporaryDirectory(dir=ROOT / "build/test-tmp") as temp:
+        with tempfile.TemporaryDirectory(prefix="huya-task-sequence-") as temp:
             folder = Path(temp)
             files = []
             for name, text in sources.items():

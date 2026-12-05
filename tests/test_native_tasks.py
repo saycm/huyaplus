@@ -105,6 +105,23 @@ public class NativeTasksTest {
  }
  public static void main(String[] args){
   String test=args[0];
+  if(test.equals("reservation-dispatch")){
+   int[] stateQueries={0},finished={0};
+   Host host=new Host(){
+    @Override public long now(){return java.time.Instant.parse("2099-01-01T00:00:00Z").toEpochMilli()+time;}
+    @Override public void send(String servant,String function,TaskWire.Struct request,NativeTaskRunner.Reply reply){
+     if(function.equals("getUserContinueSignAwards")){
+      require(servant.equals("webActUI")&&request.number(1)==1289,"reservation used wrong query");
+      stateQueries[0]++;reply.complete(s(0,200,1,"",2,new LinkedHashMap<>(),3,1,4,3,5,3,6,7,7,3,8,now()/1000),0);return;
+     }
+     super.send(servant,function,request,reply);
+    }
+   };
+   host.meal=true;host.page=response(group(actionTask(61,"预约领金币",61,
+    "https://hd.huya.com/hyfe/reserve_claim_coins/index.html").field(4,2)));
+   new NativeTaskRunner(host,30000,()->finished[0]++).start(12,"2099-01-01");host.advance(300000);
+   require(stateQueries[0]==1&&host.claimsSent==0&&finished[0]==1,"reservation did not use its own state-driven runner");return;
+  }
   if(test.equals("removed-gold-tasks")){
    Host host=new Host();host.meal=true;
    host.page=response(group(
@@ -404,6 +421,12 @@ public class NativeTransportTest {
   if(endpoint.equals("reportUserTaskClickEvent")
     && !"https://huya.com?hyaction=welfarepage&fromid=goldtask&taskid=15".equals(body.text(2)))
     throw new AssertionError("market action was not preserved");
+  if(endpoint.equals("handleGoldCoinReserve")&&!(body.get(2) instanceof Map))
+    throw new AssertionError("reservation SDK metadata must stay a map");
+  if(endpoint.equals("receiveGoldCoinWatchVideoReward")
+    && (body.number(1)!=1||body.containsKey(2)||!body.text(3).equals("first")||!body.text(4).equals("first")))
+    throw new AssertionError("video reward tag/source mismatch");
+  if(endpoint.equals("signIn")&&!"".equals(body.text(2)))throw new AssertionError("legacy apiSource changed");
  }
  public static byte[] response(){
   TaskWire.Struct body=new TaskWire.Struct().field(0,1);
@@ -440,8 +463,29 @@ public class NativeTransportTest {
   if("widget-report".equals(args[0])){function="reportUserActionFromAppWelfareWidgt";payload="1";}
   if("coop".equals(args[0])){function="reportCoopUserLevelTask";payload="hyaction=launchcooptask&report_type=cooptask";}
   if("progress".equals(args[0])){servant="commui";function="updateUserLevelTaskProgress";payload=405;}
+  if(args[0].startsWith("game-list")){function="getMiniGameTaskList";payload=1;
+   if(args[0].equals("game-list-wrong-servant"))servant="commui";}
+  if(args[0].equals("game-by-id"))function="getMiniGameTaskById";
+  if(args[0].startsWith("watch-claim")){function="receiveGoldCoinWatchVideoReward";payload=1;
+   if(args[0].equals("watch-claim-wrong-servant"))servant="commui";}
+  if(args[0].startsWith("reserve-")){
+   payload="trace_reserve_claim_coins";
+   if(args[0].equals("reserve-status")||args[0].equals("reserve-wrong-servant"))function="getGoldCoinReserveStatus";
+   if(args[0].equals("reserve-handle"))function="handleGoldCoinReserve";
+   if(args[0].equals("reserve-award"))function="awardGoldCoinReservePrize";
+   if(args[0].equals("reserve-old-query")||args[0].equals("reserve-old-sign")){
+    servant="webActUI";payload=1289;
+    function=args[0].equals("reserve-old-query")?"getUserContinueSignAwards":"signIn";
+   }
+   if(args[0].equals("reserve-wrong-servant"))servant="commui";
+  }
+  if(args[0].startsWith("cumulative-query")){function="getGoldCoinCumulativeTask";if(args[0].endsWith("wrong-servant"))servant="commui";}
   endpoint=function;NativeTransportTest.servant=servant;field=1;value=payload;
   TaskWire.Struct request=new TaskWire.Struct().field(1,payload);
+  if(args[0].startsWith("watch-claim"))request.field(3,"first").field(4,"first");
+  if(args[0].startsWith("game-list"))request.field(2,new LinkedHashMap<>());
+  if(args[0].equals("reserve-handle"))request.field(2,new LinkedHashMap<>());
+  if(args[0].equals("reserve-old-sign"))request.field(2,"");
   if("click".equals(args[0]))request.field(2,
    "https://huya.com?hyaction=welfarepage&fromid=goldtask&taskid=15");
   ClassLoader loader=NativeTransportTest.class.getClassLoader();
@@ -449,9 +493,10 @@ public class NativeTransportTest {
   new HuyaTaskClient(loader).send(12,servant,function,
    request,(body,result)->{calls[0]++;code[0]=result;});
   if(calls[0]!=1)throw new AssertionError("callback delivered "+calls[0]+" times");
-  boolean rejected=Arrays.asList("logout","changed","download","widget-report").contains(args[0]);
+  boolean rejected=Arrays.asList("logout","changed","download","widget-report","game-list-wrong-servant","game-by-id","reserve-wrong-servant","watch-claim-wrong-servant","cumulative-query-wrong-servant").contains(args[0]);
   if(rejected&&ryxq.g05.count!=0)throw new AssertionError("unsafe request dispatched");
-  boolean shouldSucceed=Arrays.asList("success","current-version","progress","coop","click").contains(args[0]);
+  boolean shouldSucceed=Arrays.asList("success","current-version","progress","coop","click","game-list","watch-claim","cumulative-query").contains(args[0])
+   ||args[0].startsWith("reserve-")&&!args[0].equals("reserve-wrong-servant");
   if((!shouldSucceed)!=(code[0]!=0))throw new AssertionError("response status");
  }
 }''',
@@ -466,13 +511,14 @@ public class NativeTransportTest {
                 sources.append(str(path))
             sources += [str(ROOT / f"tools/huya-compat-src/io/github/saycm/huyaplus/{name}.java")
                         for name in ("TaskWire", "GlassSettings", "NativeTaskCatalog",
-                                     "NativeTaskRunner", "HuyaTaskClient", "HuyaComponents")]
+                                     "NativeTaskRunner", "ReservationTaskRunner", "HuyaTaskClient", "HuyaComponents")]
             result = subprocess.run([str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8", "-d", str(root), *sources],
                                     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for case in ("success", "current-version", "malformed", "error", "logout", "changed", "download",
+            for case in ("cumulative-query", "cumulative-query-wrong-servant", "success", "current-version", "malformed", "error", "logout", "changed", "download",
                          "click", "widget-report", "coop", "progress", "video-normal", "video-denied",
-                         "video-off", "video-unknown", "video-account"):
+                         "video-off", "video-unknown", "video-account", "game-list", "game-list-wrong-servant", "game-by-id",
+                         "watch-claim", "watch-claim-wrong-servant", "reserve-status", "reserve-handle", "reserve-award", "reserve-old-query", "reserve-old-sign", "reserve-wrong-servant"):
                 with self.subTest(case=case):
                     result = subprocess.run([str(JDK / "bin" / ("java" + EXE)), "-cp", str(root),
                                              "io.github.saycm.huyaplus.NativeTransportTest", case],
@@ -486,7 +532,7 @@ public class NativeTransportTest {
             harness.write_text(HARNESS, encoding="utf-8")
             sources = [ROOT / f"tools/huya-compat-src/io/github/saycm/huyaplus/{name}.java"
                        for name in ("TaskWire", "GlassSettings", "NativeTaskCatalog",
-                                    "NativeTaskRunner")]
+                                    "NativeTaskRunner", "ReservationTaskRunner")]
             self.assertTrue(all(p.is_file() for p in sources), "native task adapter is missing")
             result = subprocess.run(
                 [str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8", "-d", str(root),
@@ -497,7 +543,7 @@ public class NativeTransportTest {
                          "failure", "security", "account", "account-pending", "disabled",
                          "disabled-before", "action-success", "action-unfinished",
                          "meal-success", "meal-incomplete", "meal-already-claimed",
-                         "meal-zero-entry-progress", "removed-gold-tasks",
+                         "meal-zero-entry-progress", "removed-gold-tasks", "reservation-dispatch",
                          "action-rejected", "task-disabled", "task-toggle"):
                 with self.subTest(case=case):
                     result = subprocess.run(

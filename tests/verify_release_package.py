@@ -52,7 +52,7 @@ def verify(apk, unsigned=False):
                 'Java_io_github_saycm_huyaplus_NativeP2pGuard_snapshot'} <= exported
         assert b'HuyaNetDiag' not in native
     badging = output(str(sdk / ('aapt2' + exe)), 'dump', 'badging', str(apk))
-    assert "package: name='io.github.saycm.huyaplus' versionCode='35' versionName='1.30'" in badging
+    assert "package: name='io.github.saycm.huyaplus' versionCode='36' versionName='1.31'" in badging
     layout = output(str(sdk / ('aapt2' + exe)), 'dump', 'xmltree', '--file', 'res/layout/activity_app_detail.xml', str(apk))
     card = next(block for block in layout.split('E: LinearLayout') if '功能加载状态' in block)
     assert 'android:visibility(0x010100dc)=2' in card
@@ -61,7 +61,7 @@ def verify(apk, unsigned=False):
         signature = output(str(sdk / ('apksigner' + bat)), 'verify', '--verbose', '--print-certs', str(apk))
         assert 'Verified using v3 scheme (APK Signature Scheme v3): true' in signature
         assert 'Signer #1 certificate SHA-256 digest: ' + CERTIFICATE in signature
-    return {'version': '1.30', 'versionCode': 35, 'apk_bytes': apk.stat().st_size,
+    return {'version': '1.31', 'versionCode': 36, 'apk_bytes': apk.stat().st_size,
             'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
             'native_sha256': hashlib.sha256(native).hexdigest(), 'native_exports': len(exported),
             'original_signer_verified': not unsigned, 'aligned': True, 'status_card_hidden': True}

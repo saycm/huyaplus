@@ -70,7 +70,7 @@ def main() -> None:
     assert ENTRY.replace(".", "/") in defined or "io.github.saycm.huyaplus" in defined
     assert "io.github.libxposed.service.XposedService" in defined
     assert "io.github.libxposed.service.XposedProvider" in defined
-    for name in ("TaskWire", "NativeTaskCatalog", "NativeTaskRunner", "HuyaTaskClient", "NativeTaskAutomation"):
+    for name in ("TaskWire", "NativeTaskCatalog", "NativeTaskRunner", "ReservationTaskRunner", "HuyaTaskClient", "NativeTaskAutomation"):
         assert "io.github.saycm.huyaplus." + name in defined, f"missing task class {name}"
     assert not re.search(r"^C\s+d\s+.*\tde\.robv\.android\.xposed", defined, re.MULTILINE), \
         "module contains legacy Xposed classes"

@@ -19,6 +19,9 @@
     <string name="root_authorize">去授权</string>
     <string name="root_verify_again">重新验证</string>
     <string name="root_waiting">等待确认</string>
+    <string name="hide_launcher_icon">隐藏桌面图标</string>
+    <string name="hide_launcher_icon_hint">隐藏后可从 LSPosed 的模块设置打开；关闭此开关即可恢复图标。部分桌面需要稍等刷新。</string>
+    <string name="hide_launcher_icon_failed">图标状态修改失败，请重试</string>
     <string name="apps_title">支持的应用</string>
     <string name="modules_label">MODULES</string>
     <string name="app_features">广告过滤 / 奖励直领 / 免直播广告 / 4K 实验</string>

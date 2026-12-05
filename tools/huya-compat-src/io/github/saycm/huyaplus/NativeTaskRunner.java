@@ -59,6 +59,8 @@ final class NativeTaskRunner {
                 host.log("任务列表", "已读取", "读取到 " + catalog.size() + " 条任务或任务组记录");
                 int available = 0;
                 for (NativeTaskCatalog.Task task : catalog) {
+                    // The host starts this independently so its threshold timer cannot block other coins.
+                    if (task.isCumulativeReward()) continue;
                     String reason = task.skipReason();
                     if (!reason.isEmpty()) {
                         host.log(task.title, task.received != 0 ? "已领取" : "跳过", reason);
@@ -97,7 +99,9 @@ final class NativeTaskRunner {
         host.log(task.title, "等待", "等待 " + interval / 1000 + " 秒后检查账号并领取已完成奖励");
         host.later(interval, () -> {
             if (!active()) { host.log(task.title, "未执行", "本轮已停止"); return; }
-            if (task.isMealReward()) {
+            if (task.isReservationReward()) {
+                new ReservationTaskRunner(host, interval, task, account, day, this::next).start();
+            } else if (task.isMealReward()) {
                 findMealReward(task, 0);
             } else if (task.automationAction() == NativeTaskCatalog.AutomationAction.NONE
                     || task.progress >= task.target) {

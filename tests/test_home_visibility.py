@@ -101,8 +101,11 @@ public class HomeVisibilityTest {
  static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
  public static void main(String[] args)throws Throwable{
   Set<String> hidden=new HashSet<>();
-  String[] keys={"navigation_hidden/home_hot_tab","navigation_hidden/home_game_entry",
-    "navigation_hidden/follow_related_video"};
+  String[] keys=args[0].equals("tabs")
+    ?new String[]{"navigation_hidden/home_hot_tab","navigation_hidden/home_entertainment_tab",
+      "navigation_hidden/home_annual_team_tab"}
+    :new String[]{"navigation_hidden/home_hot_tab","navigation_hidden/home_game_entry",
+      "navigation_hidden/follow_related_video"};
   int mask=Integer.parseInt(args[1]);
   for(int i=0;i<keys.length;i++)if((mask&(1<<i))!=0)hidden.add(keys[i]);
   HuyaCompatEntry hook=new HuyaCompatEntry();
@@ -112,7 +115,37 @@ public class HomeVisibilityTest {
    (proxy,method,a)->hidden.contains(a[0])||Boolean.TRUE.equals(a[1])));
   Method init=HuyaCompatEntry.class.getDeclaredMethod("initializeHooks",ClassLoader.class);
   init.setAccessible(true);init.invoke(hook,HomeVisibilityTest.class.getClassLoader());
-  if(args[0].equals("hot")){
+  if(args[0].equals("tabs")){
+   MSectionInfoLocal follow=new MSectionInfoLocal("关注","");
+   MSectionInfoLocal hot=new MSectionInfoLocal("推荐频道","热门");
+   MSectionInfoLocal entertainment=new MSectionInfoLocal("娱乐",null);
+   MSectionInfoLocal entertainmentShort=new MSectionInfoLocal("频道分类","娱乐");
+   MSectionInfoLocal annual=new MSectionInfoLocal("年度团队赛","");
+   MSectionInfoLocal annualShort=new MSectionInfoLocal("年度活动","年度团队赛");
+   MSectionInfoLocal other=new MSectionInfoLocal("年度团队赛预告","其他活动");
+   MSectionInfoLocal game=new MSectionInfoLocal("娱乐推荐","游戏");
+   List<MSectionInfoLocal> data=List.of(follow,hot,entertainment,entertainmentShort,
+     annual,annualShort,other,game);
+   List<MSectionInfoLocal> expected=new ArrayList<>();expected.add(follow);
+   if((mask&1)==0)expected.add(hot);
+   if((mask&2)==0){expected.add(entertainment);expected.add(entertainmentShort);}
+   if((mask&4)==0){expected.add(annual);expected.add(annualShort);}
+   expected.add(other);expected.add(game);
+   HotLiveAdapter adapter=new HotLiveAdapter();Class<?>[] types={List.class};
+   XposedModule.call(adapter,"updateTopGame",types,data);
+   check(adapter.received.equals(expected),"Top tab switches must be independent and match exact displayed titles");
+   check(data.size()==8&&data.get(2)==entertainment&&annual.sName.equals("年度团队赛"),
+     "Keep original immutable data and model fields unchanged");
+   hidden.clear();XposedModule.call(adapter,"updateTopGame",types,data);
+   check(adapter.received==data,"All switches off must restore the original host list");
+   hidden.add(keys[1]);hidden.add(keys[2]);
+   MSectionInfoLocal refreshed=new MSectionInfoLocal("新活动", "年度团队赛");
+   XposedModule.call(adapter,"updateTopGame",types,List.of(follow,refreshed,
+     new MSectionInfoLocal("娱乐", ""),game));
+   check(adapter.received.equals(List.of(follow,game)),"New server tab objects must remain filtered after refresh");
+   XposedModule.call(adapter,"updateTopGame",types,new Object[]{null});
+   check(adapter.received==null,"Preserve null input");
+  }else if(args[0].equals("hot")){
    MSectionInfoLocal follow=new MSectionInfoLocal("关注","");
    MSectionInfoLocal hot=new MSectionInfoLocal("推荐频道","热门");
    MSectionInfoLocal other=new MSectionInfoLocal("热门游戏","娱乐");
@@ -177,7 +210,7 @@ public class HomeVisibilityTest {
 class HomeVisibilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory(dir=ROOT / "build/test-tmp", prefix="home-")
+        cls.directory = tempfile.TemporaryDirectory(dir=Path(os.environ.get('HUYA_TEST_TMP', str(ROOT / 'build/test-tmp'))), prefix="home-")
         cls.addClassCleanup(cls.directory.cleanup)
         work = Path(cls.directory.name)
         paths = []
@@ -206,6 +239,9 @@ class HomeVisibilityTests(unittest.TestCase):
 
     def test_hot_tab_independent_and_restorable(self):
         self.run_case("hot")
+
+    def test_entertainment_and_annual_tabs_independent_and_restorable(self):
+        self.run_case("tabs")
 
     def test_game_entry_keeps_tasks_publish_and_unknown_entries(self):
         self.run_case("game")

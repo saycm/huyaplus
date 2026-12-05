@@ -188,7 +188,7 @@ class DiceMissionTests(unittest.TestCase):
             subprocess.run(
                 [str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8", "-d", str(folder),
                  *[str(source / (name + ".java")) for name in
-                   ("TaskWire", "GlassSettings", "NativeTaskCatalog", "NativeTaskRunner",
+                   ("TaskWire", "GlassSettings", "NativeTaskCatalog", "NativeTaskRunner", "ReservationTaskRunner",
                     "DiceTaskCatalog", "DiceMissionRunner")], str(harness)],
                 check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
             for case in ("normal", "off", "timeout", "deny", "duplicate", "bad-reward",

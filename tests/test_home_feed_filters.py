@@ -11,6 +11,10 @@ from test_navigation_visibility import FIXTURES as NAVIGATION
 
 
 FIXTURES = {
+    "com/duowan/biz/subscribe/impl/tab/newsubscribe/component/SubscribeNewVideoComponent.java": """
+package com.duowan.biz.subscribe.impl.tab.newsubscribe.component;
+public class SubscribeNewVideoComponent { public static class ViewObject {} }
+""",
     "com/duowan/kiwi/listframe/component/LineItem.java": """
 package com.duowan.kiwi.listframe.component;
 public class LineItem {
@@ -93,6 +97,7 @@ import com.duowan.kiwi.list.vo.*;
 import com.duowan.kiwi.list.vo.lizard.*;
 import com.duowan.biz.subscribe.impl.tab.newsubscribe.*;
 import com.duowan.biz.subscribe.impl.tab.newsubscribe.component.SubscribeRecommendAnchorListComponent;
+import com.duowan.biz.subscribe.impl.tab.newsubscribe.component.SubscribeNewVideoComponent;
 import io.github.libxposed.api.XposedModule;
 import io.github.saycm.huyaplus.HuyaCompatEntry;
 import java.lang.reflect.*;
@@ -113,7 +118,7 @@ public class HomeFeedFiltersTest {
  public static void main(String[] args)throws Throwable{
   Set<String> hidden=new HashSet<>();
   String[] keys={"navigation_hidden/category_video","navigation_hidden/follow_recommend_anchor",
-    "navigation_hidden/follow_hot_live"};
+    "navigation_hidden/follow_hot_live","navigation_hidden/follow_related_video"};
   int mask=Integer.parseInt(args[1]);
   for(int i=0;i<keys.length;i++)if((mask&(1<<i))!=0)hidden.add(keys[i]);
   HuyaCompatEntry hook=new HuyaCompatEntry();
@@ -122,7 +127,40 @@ public class HomeFeedFiltersTest {
    new Class<?>[]{SharedPreferences.class},(p,m,a)->hidden.contains(a[0])||Boolean.TRUE.equals(a[1])));
   Method init=HuyaCompatEntry.class.getDeclaredMethod("initializeHooks",ClassLoader.class);
   init.setAccessible(true);init.invoke(hook,HomeFeedFiltersTest.class.getClassLoader());
-  if(args[0].equals("category")){
+  if(args[0].equals("follow-video")){
+   Presenter presenter=new Presenter();
+   Object live=new LineItem(new Object()),replay=new LineItem(new Object());
+   Object video=new LineItem(new SubscribeNewVideoComponent.ViewObject());
+   Object unknown=new LineItem(new Object());
+   List<?> input=Collections.unmodifiableList(Arrays.asList(live,video,null,replay,unknown));
+   LoginSubscribeFragment page=new LoginSubscribeFragment(presenter);
+   Class<?>[] types={List.class,RefreshMode.class,boolean.class};
+   hidden.clear();hidden.add(keys[3]);
+   for(RefreshMode mode:RefreshMode.values())for(boolean force:new boolean[]{false,true}){
+    call(page,LoginSubscribeFragment.class,types,input,mode,force);
+    check(page.received.equals(Arrays.asList(live,null,replay,unknown)),"Follow main-list video must be hidden while live and unknown rows survive");
+    check(page.force==force&&input.size()==5,"Preserve flags and host list");
+   }
+   hidden.clear();call(page,LoginSubscribeFragment.class,types,input,RefreshMode.REPLACE_ALL,false);
+   check(page.received==input,"Disabled video filter must restore original list");
+   page.visible=false;
+   call(page,LoginSubscribeFragment.class,types,input,RefreshMode.REPLACE_ALL,false);
+   check(page.cache.equals(input),"Keep videos in the original lazy cache");
+   hidden.add(keys[3]);page.visible=true;
+   call(page,LoginSubscribeFragment.class,types,List.of(live),RefreshMode.ADD_TO_TAIL,false);
+   check(page.received.equals(Arrays.asList(live,null,replay,unknown,live)),"Cached main-list videos leaked at final render");
+   Object newVideo=new LineItem(new SubscribeNewVideoComponent.ViewObject());
+   call(page,LoginSubscribeFragment.class,types,List.of(newVideo),RefreshMode.ADD_TO_TAIL,false);
+   check(page.received.isEmpty(),"New page videos leaked");
+   BaseFeatureConfigFragment other=new BaseFeatureConfigFragment();
+   call(other,BaseFeatureConfigFragment.class,new Class<?>[]{List.class,RefreshMode.class},input,RefreshMode.REPLACE_ALL);
+   check(other.received==input,"Follow filter changed an unrelated page");
+   hidden.clear();page.visible=false;
+   call(page,LoginSubscribeFragment.class,types,input,RefreshMode.REPLACE_ALL,false);
+   page.visible=true;
+   call(page,LoginSubscribeFragment.class,types,List.of(live),RefreshMode.ADD_TO_TAIL,false);
+   check(page.received.contains(video),"Disabled filter failed to restore cached video");
+  }else if(args[0].equals("category")){
    User vod=new User(),live=new User(),empty=new User();
    live.tMCard.iCardType=0;empty.tMCard.vMomentCard=List.of();
    Object first=new LineItem(new LZCategoryViewObject(live));
@@ -210,9 +248,7 @@ public class HomeFeedFiltersTest {
 class HomeFeedFiltersTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        temp_root = ROOT / "build/test-tmp"
-        temp_root.mkdir(parents=True, exist_ok=True)
-        cls.folder = tempfile.TemporaryDirectory(dir=temp_root, prefix="home-feed-")
+        cls.folder = tempfile.TemporaryDirectory(prefix="home-feed-")
         cls.addClassCleanup(cls.folder.cleanup)
         work = Path(cls.folder.name)
         paths = []
@@ -247,6 +283,9 @@ class HomeFeedFiltersTests(unittest.TestCase):
 
     def test_follow_lazy_cache_is_preserved_across_switch_changes(self):
         self.run_case("cache")
+
+    def test_follow_main_video_refresh_pagination_and_lazy_cache(self):
+        self.run_case("follow-video")
 
 
 if __name__ == "__main__":

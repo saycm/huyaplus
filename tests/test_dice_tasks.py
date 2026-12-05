@@ -101,7 +101,7 @@ class DiceTasksTests(unittest.TestCase):
             # NativeTaskRunner.Reply is the existing transport callback type.
             subprocess.run([str(JDK / 'bin' / ('javac' + EXE)), '-encoding', 'UTF-8', '-d', str(folder),
                             str(source / 'TaskWire.java'), str(source / 'GlassSettings.java'),
-                            str(source / 'NativeTaskCatalog.java'), str(source / 'NativeTaskRunner.java'),
+                            str(source / 'NativeTaskCatalog.java'), str(source / 'NativeTaskRunner.java'), str(source / 'ReservationTaskRunner.java'),
                             str(source / 'DiceTaskRunner.java'), str(harness)], check=True,
                            capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
             for case in ['normal', 'empty', 'timeout', 'denied', 'duplicate', 'map-refresh',

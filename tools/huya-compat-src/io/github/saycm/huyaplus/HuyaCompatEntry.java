@@ -184,6 +184,7 @@ public final class HuyaCompatEntry extends XposedModule {
     private final Map<String, String> publishedLiveMenuCatalog = new HashMap<>();
     private long nextLiveMenuCatalogSync;
     private boolean hooksInitialized;
+    private boolean backgroundGamesEnabledAtStart;
     private boolean activityLoaderHookInstalled;
     private boolean activationChecked;
     private SharedPreferences prefs;
@@ -303,6 +304,10 @@ public final class HuyaCompatEntry extends XposedModule {
             Method onResume = type.getDeclaredMethod("onResume");
             trackedHook(onResume).intercept(chain -> {
                 Object result = chain.proceed();
+                if (backgroundGamesEnabledAtStart && chain.getThisObject() instanceof Activity
+                        && BackgroundGameDisplay.isSecondaryGameActivity((Activity) chain.getThisObject())) return result;
+                if (chain.getThisObject() instanceof Activity
+                        && VideoCoinAutomation.isSecondaryVideo((Activity) chain.getThisObject())) return result;
                 HookStatus.retryPending();
                 if (hooksInitialized && chain.getThisObject() instanceof Activity) {
                     NativeP2pGuard.onResume((Activity) chain.getThisObject());
@@ -322,8 +327,13 @@ public final class HuyaCompatEntry extends XposedModule {
             Method onPause = type.getDeclaredMethod("onPause");
             trackedHook(onPause).intercept(chain -> {
                 Object result = chain.proceed();
+                if (backgroundGamesEnabledAtStart && chain.getThisObject() instanceof Activity
+                        && BackgroundGameDisplay.isSecondaryGameActivity((Activity) chain.getThisObject())) return result;
+                if (chain.getThisObject() instanceof Activity
+                        && VideoCoinAutomation.isSecondaryVideo((Activity) chain.getThisObject())) return result;
                 if (hooksInitialized && chain.getThisObject() instanceof Activity) {
                     NativeP2pGuard.onPause((Activity) chain.getThisObject());
+                    VideoCoinTestButton.onPause((Activity) chain.getThisObject());
                 }
                 return result;
             });
@@ -351,8 +361,16 @@ public final class HuyaCompatEntry extends XposedModule {
         hooksInitialized = true;
         logInfo("initializing with activity loader " + classLoader);
         NativeP2pGuard.start(prefs);
+        registerFeature("background_media_audio", true,
+                () -> BackgroundGameAudio.install(this::trackedHook, prefs));
         registerFeature("quality", true, () -> hookDefaultQuality(classLoader));
+        registerFeature("background_video_media", true,
+                () -> BackgroundVideoPolicy.install(this::trackedHook, classLoader));
         registerFeature("p2p_control", true, () -> P2pCdnControl.install(this::trackedHook, classLoader));
+        backgroundGamesEnabledAtStart = isEnabled(GlassSettings.KEY_BACKGROUND_GAMES)
+                || isEnabled(GlassSettings.KEY_DAILY_GAMES);
+        registerFeature(GlassSettings.KEY_BACKGROUND_GAMES, backgroundGamesEnabledAtStart,
+                () -> BackgroundGameDisplay.install(this::trackedHook, prefs));
         registerFeature("mine", true, () -> hookMinePage(classLoader));
         registerFeature("navigation", true, () -> {
             hookNavigationVisibility(classLoader);
@@ -623,7 +641,10 @@ public final class HuyaCompatEntry extends XposedModule {
                     .getDeclaredMethod("updateTopGame", List.class);
             trackedHook(update).intercept(chain -> {
                 Object data = chain.getArg(0);
-                if (!shouldHide(GlassSettings.NavigationEntry.HOME_HOT_TAB) || !(data instanceof List)) {
+                boolean hot = shouldHide(GlassSettings.NavigationEntry.HOME_HOT_TAB);
+                boolean entertainment = shouldHide(GlassSettings.NavigationEntry.HOME_ENTERTAINMENT_TAB);
+                boolean annualTeam = shouldHide(GlassSettings.NavigationEntry.HOME_ANNUAL_TEAM_TAB);
+                if (!(data instanceof List) || (!hot && !entertainment && !annualTeam)) {
                     return chain.proceed();
                 }
                 List<?> tabs = (List<?>) data;
@@ -632,7 +653,10 @@ public final class HuyaCompatEntry extends XposedModule {
                     Object shortName = field(tab, "sGameNameShort");
                     Object title = shortName instanceof String && !((String) shortName).isEmpty()
                             ? shortName : field(tab, "sName");
-                    if (!"热门".equals(title)) visible.add(tab);
+                    if ((hot && "热门".equals(title))
+                            || (entertainment && "娱乐".equals(title))
+                            || (annualTeam && "年度团队赛".equals(title))) continue;
+                    visible.add(tab);
                 }
                 return visible.size() == tabs.size() ? chain.proceed()
                         : chain.proceed(new Object[]{visible});
@@ -745,16 +769,21 @@ public final class HuyaCompatEntry extends XposedModule {
     private List<?> filterFollowRecommendations(List<?> original) {
         boolean anchors = shouldHide(GlassSettings.NavigationEntry.FOLLOW_RECOMMEND_ANCHOR);
         boolean hot = shouldHide(GlassSettings.NavigationEntry.FOLLOW_HOT_LIVE);
-        if (!anchors && !hot) return original;
+        boolean videos = shouldHide(GlassSettings.NavigationEntry.FOLLOW_RELATED_VIDEO);
+        if (!anchors && !hot && !videos) return original;
         List<Object> visible = new ArrayList<>();
         for (Object line : original) {
             if (hot && followHotRows.contains(line)) continue;
-            if (anchors && line != null) {
+            if ((anchors || videos) && line != null) {
                 try {
                     Object row = line.getClass().getMethod("getLineItem").invoke(line);
-                    if (row != null && ("com.duowan.biz.subscribe.impl.tab.newsubscribe.component."
-                            + "SubscribeRecommendAnchorListComponent$ViewObject")
-                            .equals(row.getClass().getName())) continue;
+                    if (row != null) {
+                        String type = row.getClass().getName();
+                        if (anchors && ("com.duowan.biz.subscribe.impl.tab.newsubscribe.component."
+                                + "SubscribeRecommendAnchorListComponent$ViewObject").equals(type)) continue;
+                        if (videos && ("com.duowan.biz.subscribe.impl.tab.newsubscribe.component."
+                                + "SubscribeNewVideoComponent$ViewObject").equals(type)) continue;
+                    }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
                     // Keep unfamiliar rows supplied by the host.
                 }
@@ -762,7 +791,7 @@ public final class HuyaCompatEntry extends XposedModule {
             visible.add(line);
         }
         if (visible.size() == original.size()) return original;
-        logInfo("filtered follow recommendations anchors=" + anchors + " hot=" + hot);
+        logInfo("filtered follow recommendations anchors=" + anchors + " hot=" + hot + " videos=" + videos);
         return visible;
     }
 

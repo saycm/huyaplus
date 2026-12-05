@@ -155,11 +155,11 @@ public class SQLiteDatabase {
 }''',
     'io/github/saycm/huyaplus/NativeTaskCatalog.java': '''package io.github.saycm.huyaplus;
 final class NativeTaskCatalog {static final int VERSION=1;static class Task {
- String title;String key(){return "";}String statusLabel(){return "";}String statusDetail(){return "";}
+ String title="coin";String key(){return "user/1";}String statusLabel(){return "coin";}String statusDetail(){return "coin";}
 }}''',
     'io/github/saycm/huyaplus/DiceTaskCatalog.java': '''package io.github.saycm.huyaplus;
 final class DiceTaskCatalog {static class Task {
- String title;String key(){return "";}String statusLabel(){return "";}String statusDetail(){return "";}
+ String title="dice";String key(){return "dice/1";}String statusLabel(){return "dice";}String statusDetail(){return "dice";}
 }}''',
     'io/github/saycm/huyaplus/LiveMenu.java': '''package io.github.saycm.huyaplus;
 final class LiveMenu {static final String REGISTER="register",CATALOG="catalog";static final int MAX_TITLE_LENGTH=100;
@@ -190,17 +190,34 @@ public class LogStatusTest {
  }
  public static void main(String[] args)throws Exception{
   Context context=new Context();
+  if(args[0].equals("task-partitions")){
+   LocalTaskStore store=new LocalTaskStore(context);String scope="12/today";store.selectTaskScope(scope);store.claim("preserve-claim");
+   TaskWire.Struct data=new TaskWire.Struct().field(1,"trial").field(4,47).field(6,List.of(new TaskWire.Struct().field(0,7).field(2,88L)))
+    .field(7,"native:a").field(11,1).field(12,0).field(13,0).field(14,77L).field(19,"a");
+   GameTaskCatalog.Snapshot games=GameTaskCatalog.read(new TaskWire.Struct().field(3,new TaskWire.Struct().field(2,List.of(
+    new TaskWire.Struct().field(0,77L).field(1,1).field(2,TaskWire.encode(data))))));
+   store.replaceGameTasks(scope,games);store.replaceTasks(scope,List.of(new NativeTaskCatalog.Task()));
+   store.replaceDiceTasks(scope,List.of(new DiceTaskCatalog.Task()));
+   Set<String> keys=new HashSet<>();for(Bundle row:store.tasks(scope))keys.add(row.getString("key"));
+   check(keys.equals(Set.of("game/77","user/1","dice/1")),"coin/dice refresh erased game snapshot: "+keys);
+   store.replaceGameTasks("other",GameTaskCatalog.read(new TaskWire.Struct()));
+   check(store.tasks(scope).size()==3,"stale game callback replaced another scope");
+   store.replaceGameTasks(scope,GameTaskCatalog.read(new TaskWire.Struct()));
+   check(store.tasks(scope).size()==2,"game refresh erased coin or dice rows");
+   store.selectTaskScope("13/today");check(store.tasks("13/today").isEmpty()&&store.hasClaim("preserve-claim"),
+    "scope switch leaked snapshot or deleted deduplication history");return;
+  }
   if(args[0].equals("summary")){
    Method summarize;
    try{summarize=TaskLogActivity.class.getDeclaredMethod("summarize",List.class);}
    catch(NoSuchMethodException e){throw new AssertionError("log view has no result summary for the selected range");}
    List<Bundle> entries=new ArrayList<>();
-   for(String state:List.of("成功","失败","未确认","服务端未确认","结果未确认","未完成","请求已发出","跳过")){
+   for(String state:List.of("成功","失败","未确认","服务端未确认","结果未确认","未完成","未执行","请求已发出","跳过")){
     Bundle row=new Bundle();row.putString("state",state);entries.add(row);
    }
    String text=(String)summarize.invoke(null,entries);
-   check(text.contains("成功 1")&&text.contains("失败 1")&&text.contains("未确认/未完成 4"),"outcomes merged or miscounted: "+text);
-   check(text.contains("8 条日志")&&!text.contains("8 个任务"),"event count was presented as task count");
+   check(text.contains("成功 1")&&text.contains("失败 1")&&text.contains("未确认/未完成 5"),"unexecuted tasks must count as incomplete: "+text);
+   check(text.contains("9 条日志")&&!text.contains("9 个任务"),"event count was presented as task count");
    return;
   }
   if(args[0].equals("status-format")){
@@ -217,6 +234,18 @@ public class LogStatusTest {
     check(!text.contains("未知状态"),"supported hook state missing: "+state);
    }
    return;
+  }
+  if(args[0].equals("reminder-listener")){
+   LocalTaskStore journal=new LocalTaskStore(context);Method listen;
+   try{listen=LocalTaskStore.class.getDeclaredMethod("setEventListener",LocalTaskStore.EventListener.class);}
+   catch(NoSuchMethodException e){throw new AssertionError("task reminders are not connected to live journal events");}
+   List<String> seen=new ArrayList<>();
+   LocalTaskStore.EventListener consumer=(task,target,state,detail)->seen.add(task+":"+target+":"+state+":"+detail);
+   listen.invoke(journal,consumer);journal.append("每日赚金币","private-target","成功","private-detail");
+   check(seen.equals(List.of("每日赚金币:private-target:成功:private-detail")),"live reminder lost task context");
+   LocalTaskStore.EventListener bad=(task,target,state,detail)->{throw new IllegalStateException();};
+   listen.invoke(journal,bad);journal.append("每日赚金币","private-target","失败","private-detail");
+   check(journal.events().size()==2,"reminder failure interrupted task journaling");return;
   }
   if(args[0].equals("cursor")){
    LocalTaskStore first=new LocalTaskStore(context);first.append("sign","1","成功","ok");first.append("sign","2","未确认","pending");
@@ -285,7 +314,8 @@ class LogStatusTest(unittest.TestCase):
                 file.write_text(text, encoding='utf-8')
                 sources.append(str(file))
             sources += [str(PACKAGE / (name + '.java')) for name in
-                        ('LocalTaskStore', 'TaskLogProvider', 'GlassSettings', 'AutomationRules', 'TaskLogActivity')]
+                        ('LocalTaskStore', 'TaskLogProvider', 'GlassSettings', 'AutomationRules', 'TaskLogActivity',
+                         'GameTaskCatalog', 'TaskWire')]
             if (PACKAGE / 'HookStatus.java').exists():
                 sources.append(str(PACKAGE / 'HookStatus.java'))
             java = Path(os.environ['JAVA_HOME']) / 'bin'
@@ -294,7 +324,7 @@ class LogStatusTest(unittest.TestCase):
                                        '-d', str(root), *sources], capture_output=True, text=True,
                                       creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            for case in ('cursor', 'backlog', 'clear', 'status', 'summary', 'status-format'):
+            for case in ('reminder-listener', 'cursor', 'backlog', 'clear', 'status', 'summary', 'status-format', 'task-partitions'):
                 with self.subTest(case=case):
                     dbroot = root / case
                     dbroot.mkdir()

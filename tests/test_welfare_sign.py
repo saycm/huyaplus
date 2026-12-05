@@ -45,7 +45,7 @@ class WelfareSignTests(unittest.TestCase):
             harness.write_text(HARNESS, encoding="utf-8")
             subprocess.run([str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8",
                             "-d", str(folder), *[str(source / (n + ".java")) for n in
-                            ("TaskWire", "GlassSettings", "NativeTaskCatalog", "NativeTaskRunner",
+                            ("TaskWire", "GlassSettings", "NativeTaskCatalog", "NativeTaskRunner", "ReservationTaskRunner",
                              "WelfareSignRunner")], str(harness)], check=True, capture_output=True)
             for case in ("success", "security", "missing", "off", "duplicate", "timeout"):
                 result = subprocess.run([str(JDK / "bin" / ("java" + EXE)), "-cp", str(folder),

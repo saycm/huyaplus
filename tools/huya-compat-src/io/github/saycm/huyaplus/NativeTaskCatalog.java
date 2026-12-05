@@ -13,9 +13,12 @@ final class NativeTaskCatalog {
     static final int VERSION = 3;
     private static final String HOURLY_GOLD = "整点领金币";
     private static final String MEAL_GOLD = "饭点领金币补贴";
+    private static final String RESERVATION_GOLD = "预约领金币";
+    static final String CUMULATIVE_GOLD = "今日赚金币达标奖励";
+    private static final String RESERVATION_PAGE = "https://hd.huya.com/hyfe/reserve_claim_coins/index.html";
     private static final String MEAL_PAGE = "https://zt.huya.com/b3f393e7/mobile/index.html";
     private static final String[] DAILY_GOLD_TASKS = {
-            HOURLY_GOLD, MEAL_GOLD
+            HOURLY_GOLD, MEAL_GOLD, RESERVATION_GOLD
     };
     enum AutomationAction { NONE, NOTIFICATION, DEEPLINK, COOP }
 
@@ -44,20 +47,29 @@ final class NativeTaskCatalog {
         boolean isHourlyReward() {
             return HOURLY_GOLD.equals(title) && goldType == 1 && action.isEmpty();
         }
+        boolean isCumulativeReward() { return "cumulative".equals(kind); }
         boolean isMealReward() {
             return MEAL_GOLD.equals(title) && goldType == 34
                     && (MEAL_PAGE.equals(action) || action.startsWith(MEAL_PAGE + "?"));
         }
+        boolean isReservationReward() {
+            return RESERVATION_GOLD.equals(title) && (goldType == 49 || goldType == 61)
+                    && (RESERVATION_PAGE.equals(action) || action.startsWith(RESERVATION_PAGE + "?"));
+        }
         String statusLabel() {
             if (received != 0) return "已领取";
+            if (isCumulativeReward()) return canComplete == 1 ? "可领奖" : "等待累计达标";
             if (!skipReason().isEmpty()) return "暂不支持";
+            if (isReservationReward()) return "等待预约状态";
             if (isMealReward()) return "等待餐段确认";
             if (target > 0 && progress >= target) return "可领奖";
             if (automationAction() != AutomationAction.NONE) return "可自动执行";
             return "等待条件";
         }
         String statusDetail() {
+            if (isCumulativeReward()) return "今日已赚 " + progress + "/" + target + " 金币 · " + statusLabel();
             String reason = skipReason();
+            if (reason.isEmpty() && isReservationReward()) return "查询预约活动状态，确认到期后领取基础奖励";
             if (reason.isEmpty() && isMealReward()) return "以虎牙活动页返回的餐段状态为准";
             String progressText = target > 0
                     ? "进度 " + progress + "/" + target : "按服务端任务状态";
@@ -145,7 +157,7 @@ final class NativeTaskCatalog {
         String skipReason() {
             if (!blocked.isEmpty()) return blocked;
             if (received != 0) return "服务端标记已领取，不重复领取";
-            if (id > 0 && isMealReward()) return "";
+            if (id > 0 && (isMealReward() || isReservationReward())) return "";
             String text = (title + " " + action).toLowerCase(Locale.ROOT);
             for (String word : new String[]{"下载", "安装", "download", "install"}) {
                 if (text.contains(word)) return "下载或安装任务已跳过，不下载、不安装";
@@ -172,8 +184,8 @@ final class NativeTaskCatalog {
             }
             return "";
         }
-        String servant() { return "user".equals(kind) ? "commui" : "wupui"; }
-        String function() { return "user".equals(kind) ? "receiveUserLevelTaskPrize" : "receiveRewardTaskPrize"; }
+        String servant() { return "user".equals(kind) || isCumulativeReward() ? "commui" : "wupui"; }
+        String function() { return "user".equals(kind) || isCumulativeReward() ? "receiveUserLevelTaskPrize" : "receiveRewardTaskPrize"; }
         TaskWire.Struct request() {
             return new TaskWire.Struct().field(1, id).field(2, 1).field(3, "").field(4, extra);
         }
@@ -204,6 +216,7 @@ final class NativeTaskCatalog {
     }
 
     static boolean isDailyGoldTask(String title) {
+        if (CUMULATIVE_GOLD.equals(title)) return true;
         for (String selected : DAILY_GOLD_TASKS) {
             if (selected.equals(title)) return true;
         }
@@ -223,12 +236,15 @@ final class NativeTaskCatalog {
                 String title = label(group.text(0), "未命名任务组");
                 int type = (int) group.number(2);
                 if (excludedGroup(title, type)) continue;
-                if (type == 1) {
+                if (type == 17) {
+                    addCumulative(result, group.get(3));
+                } else if (type == 1) {
                     for (Object task : list(group.get(1))) addUser(result, structure(task), dailyGoldOnly);
                 } else if (type == 6) {
                     for (Object task : list(group.get(4))) {
                         TaskWire.Struct mixed = structure(task);
                         if (mixed.number(0) == 0) addUser(result, data(mixed.get(1)), dailyGoldOnly);
+                        else if (mixed.number(0) == 5) addCumulative(result, mixed.get(1));
                         else if (!dailyGoldOnly) {
                             add(result, blocked(title + " · 类型 " + mixed.number(0), "此嵌套任务需单独适配，未执行"));
                         }
@@ -242,7 +258,7 @@ final class NativeTaskCatalog {
         if (dailyGoldOnly) {
             for (String title : DAILY_GOLD_TASKS) {
                 boolean present = result.values().stream().anyMatch(task -> title.equals(task.title));
-                if (!present) {
+                if (!present && !RESERVATION_GOLD.equals(title)) {
                     Task placeholder = blocked(title, "当前任务列表未返回此项目");
                     result.put(placeholder.key(), placeholder);
                 }
@@ -257,6 +273,32 @@ final class NativeTaskCatalog {
         return name.contains("玩游戏赚金币") || name.contains("小游戏")
                 || name.contains("限时活动") || name.contains("浏览app赚金币")
                 || name.contains("流量app赚金币");
+    }
+
+    private static void addCumulative(Map<String, Task> result, Object raw) {
+        try { add(result, cumulative(data(raw))); }
+        catch (IllegalArgumentException failure) {
+            add(result, blocked(CUMULATIVE_GOLD, "累计奖励字段不匹配，本项未执行"));
+        }
+    }
+
+    static Task cumulative(TaskWire.Struct body) {
+        int current = cumulativeNumber(body, 0), target = cumulativeNumber(body, 1), reward = cumulativeNumber(body, 2);
+        int status = cumulativeNumber(body, 3), id = cumulativeNumber(body, 4);
+        if (id <= 0 || target <= 0 || reward <= 0 || status > 2)
+            throw new IllegalArgumentException("累计金币任务字段不匹配");
+        return new Task(id, CUMULATIVE_GOLD, "cumulative", target, current,
+                status == 2 ? 1 : 0, status == 1 ? 1 : 0, Collections.emptyMap(), "");
+    }
+
+    private static int cumulativeNumber(TaskWire.Struct body, int tag) {
+        Object value = body.get(tag);
+        if (value == null) return 0;
+        if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long))
+            throw new IllegalArgumentException("累计金币数字类型不匹配");
+        long number = ((Number) value).longValue();
+        if (number < 0 || number > Integer.MAX_VALUE) throw new IllegalArgumentException("累计金币数字越界");
+        return (int) number;
     }
 
     private static Task user(TaskWire.Struct task) {
@@ -289,6 +331,7 @@ final class NativeTaskCatalog {
         }
         String title = label(raw.text(5), "");
         if (!isDailyGoldTask(title)) return;
+        if (RESERVATION_GOLD.equals(title) && raw.number(28) != 49 && raw.number(28) != 61) return;
         Task task = user(raw);
         TaskWire.Struct link = raw.get(20) instanceof TaskWire.Struct
                 ? structure(raw.get(20)) : new TaskWire.Struct();
@@ -296,7 +339,7 @@ final class NativeTaskCatalog {
         boolean standalone = raw.number(4) == 2 && raw.text(16).isEmpty() && raw.number(18) == 0
                 && !"coop_task".equals(raw.text(21)) && link.text(0).isEmpty() && link.text(1).isEmpty();
         if (standalone && ((HOURLY_GOLD.equals(title) && raw.number(28) == 1 && task.action.isEmpty())
-                || task.isMealReward())) {
+                || task.isMealReward() || task.isReservationReward())) {
             reason = "";
         } else {
             reason = "此任务的独立领奖流程待适配";
