@@ -12,13 +12,19 @@ import java.util.List;
 import java.util.UUID;
 
 final class LocalTaskStore extends SQLiteOpenHelper {
+    interface EventListener { void event(String task, String target, String state, String detail); }
     private final Runnable onAppend;
+    private EventListener eventListener;
 
     LocalTaskStore(Context context) { this(context, null); }
 
     LocalTaskStore(Context context, Runnable onAppend) {
         super(context, "fuckad_daily_tasks.db", null, 7);
         this.onAppend = onAppend;
+    }
+
+    synchronized void setEventListener(EventListener listener) {
+        eventListener = listener;
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -164,6 +170,10 @@ final class LocalTaskStore extends SQLiteOpenHelper {
         db.insertOrThrow("events", null, row);
         pruneEvents(db);
         if (onAppend != null) onAppend.run();
+        if (eventListener != null) {
+            try { eventListener.event(trim(task), trim(target), trim(state), trim(detail)); }
+            catch (RuntimeException ignored) { }
+        }
     }
 
     synchronized ArrayList<Bundle> events() {
@@ -203,7 +213,7 @@ final class LocalTaskStore extends SQLiteOpenHelper {
         long updated = System.currentTimeMillis();
         db.beginTransaction();
         try {
-            db.delete("tasks", "task_key NOT LIKE ?", new String[]{"dice/%"});
+            db.delete("tasks", "task_key NOT LIKE ? AND task_key NOT LIKE ?", new String[]{"dice/%", "game/%"});
             for (int index = 0; index < tasks.size(); index++) {
                 NativeTaskCatalog.Task task = tasks.get(index);
                 ContentValues row = new ContentValues();
@@ -231,6 +241,31 @@ final class LocalTaskStore extends SQLiteOpenHelper {
             db.delete("tasks", "task_key LIKE ?", new String[]{"dice/%"});
             for (int index = 0; index < tasks.size(); index++) {
                 DiceTaskCatalog.Task task = tasks.get(index);
+                ContentValues row = new ContentValues();
+                row.put("task_key", trim(task.key()));
+                row.put("title", trim(task.title));
+                row.put("status", trim(task.statusLabel()));
+                row.put("detail", trim(task.statusDetail()));
+                row.put("updated", updated);
+                row.put("sort_order", index);
+                db.insertOrThrow("tasks", null, row);
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+        if (onAppend != null) onAppend.run();
+    }
+
+    synchronized void replaceGameTasks(String scope, GameTaskCatalog.Snapshot snapshot) {
+        SQLiteDatabase db = getWritableDatabase();
+        if (!matchesTaskScope(db, scope)) return;
+        ArrayList<GameTaskCatalog.Task> tasks = new ArrayList<>(snapshot.tasks);
+        if (snapshot.cumulative != null) tasks.add(snapshot.cumulative);
+        long updated = System.currentTimeMillis();
+        db.beginTransaction();
+        try {
+            db.delete("tasks", "task_key LIKE ?", new String[]{"game/%"});
+            for (int index = 0; index < tasks.size(); index++) {
+                GameTaskCatalog.Task task = tasks.get(index);
                 ContentValues row = new ContentValues();
                 row.put("task_key", trim(task.key()));
                 row.put("title", trim(task.title));

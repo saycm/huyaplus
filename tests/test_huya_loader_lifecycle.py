@@ -55,9 +55,10 @@ public class Context {
     "android/app/Activity.java": """
 package android.app;
 public class Activity extends android.content.Context {
+ public int displayId,resumes,pauses;
  public void onCreate(android.os.Bundle state){}
- public void onResume(){}
- public void onPause(){}
+ public void onResume(){resumes++;}
+ public void onPause(){pauses++;}
  public void startActivityForResult(android.content.Intent intent,int requestCode){}
  public boolean isFinishing(){return false;}
  public boolean isDestroyed(){return false;}
@@ -803,9 +804,22 @@ public class DefaultQualityHookTest {
 
 QUALITY_SOURCES["RootGateTest.java"] = SOURCES.pop("RootGateTest.java")
 
+SOURCES["io/github/saycm/huyaplus/VideoCoinTestButton.java"] = """package io.github.saycm.huyaplus;
+final class VideoCoinTestButton {
+ static void onResume(android.app.Activity a,NativeTaskAutomation tasks,android.content.SharedPreferences prefs){}
+ static void onPause(android.app.Activity a){}
+}"""
+
+SOURCES["io/github/saycm/huyaplus/TaskReminder.java"] = '''package io.github.saycm.huyaplus;
+final class TaskReminder {
+ TaskReminder(android.content.Context context,android.content.SharedPreferences prefs){}
+ void event(String task,String target,String state,String detail){}
+}'''
+
 for automation_class in ("DailyAutomation", "TaskLogProvider", "HookStatus", "LiveMenu", "RootAccess", "AutomationRules", "LocalTaskStore",
-                         "NativeTaskAutomation", "NativeTaskRunner", "NativeTaskCatalog", "TaskWire", "HuyaTaskClient",
+                         "NativeTaskAutomation", "NativeTaskRunner", "ReservationTaskRunner", "NativeTaskCatalog", "TaskWire", "HuyaTaskClient",
                          "DiceTaskRunner", "DiceTaskCatalog", "DiceMissionRunner", "WelfareSignRunner",
+                         "GameTaskCatalog", "GameStartResult", "GameTaskRunner", "RedPacketAutomation", "RedPacketRunner", "RedPacketCatalog", "CumulativeGoldRunner",
                          "HuyaComponents", "HuyaVersion"):
     automation_path = f"io/github/saycm/huyaplus/{automation_class}.java"
     SOURCES[automation_path] = (ROOT / "tools/huya-compat-src" / automation_path).read_text(encoding="utf-8")
@@ -822,8 +836,9 @@ SOURCES["io/github/saycm/huyaplus/QualitySession.java"] = (
 # ad/quality/task fixtures independent of Android native loading and floating UI.
 SOURCES["io/github/saycm/huyaplus/NativeP2pGuard.java"] = """package io.github.saycm.huyaplus;
 final class NativeP2pGuard {
+ static int resumes,pauses;
  static void start(android.content.SharedPreferences p){}
- static void onResume(android.app.Activity a){} static void onPause(android.app.Activity a){}
+ static void onResume(android.app.Activity a){resumes++;} static void onPause(android.app.Activity a){pauses++;}
 }"""
 SOURCES["io/github/saycm/huyaplus/P2pCdnControl.java"] = """package io.github.saycm.huyaplus;
 final class P2pCdnControl {static void install(java.util.function.Function<java.lang.reflect.Executable,
@@ -831,8 +846,135 @@ final class P2pCdnControl {static void install(java.util.function.Function<java.
 SOURCES["io/github/saycm/huyaplus/MonitorUploadControl.java"] = """package io.github.saycm.huyaplus;
 final class MonitorUploadControl {static void install(java.util.function.Function<java.lang.reflect.Executable,
  io.github.libxposed.api.XposedModule.HookBuilder> h,ClassLoader l,boolean b){}}"""
+SOURCES["io/github/saycm/huyaplus/BackgroundGameDisplay.java"] = """package io.github.saycm.huyaplus;
+final class BackgroundGameDisplay {static int classifications;static BackgroundGameDisplay current(){return null;}
+ void play(android.app.Activity a,android.content.Intent i,Object owner,java.util.function.BooleanSupplier allowed,
+  java.util.function.Consumer<GameStartResult> ready){ready.accept(GameStartResult.HOST_UNAVAILABLE);}void stop(Object owner,Runnable released){released.run();}
+ static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> h,android.content.SharedPreferences p){}
+ static boolean isSecondaryGameActivity(android.app.Activity a){classifications++;return a.displayId!=0
+  &&a.getClass().getName().equals("com.duowan.kiwi.hyextgame.impl.MiniGameHostActivity");}}"""
+SOURCES["io/github/saycm/huyaplus/VideoCoinAutomation.java"] = """package io.github.saycm.huyaplus;
+final class VideoCoinAutomation {
+ static int starts,cancels;static boolean hold,manual;private final Runnable finished;private boolean done;
+ VideoCoinAutomation(android.content.Context context,android.content.SharedPreferences prefs,
+  HuyaTaskClient client,LocalTaskStore store,long account,String day,java.util.function.LongSupplier clock,Runnable finished){this.finished=finished;}
+ VideoCoinAutomation(android.content.Context context,android.content.SharedPreferences prefs,
+  HuyaTaskClient client,LocalTaskStore store,long account,String day,java.util.function.LongSupplier clock,Runnable finished,boolean test){this.finished=finished;manual=test;}
+ void start(){starts++;if(!hold)finish();}void cancel(){cancels++;finish();}
+ private void finish(){if(!done){done=true;finished.run();}}
+ static boolean isSecondaryVideo(android.app.Activity a){return a.displayId!=0
+ &&a.getClass().getName().equals("com.duowan.kiwi.immersepage.impl.ImmersePageActivity");}}"""
+SOURCES["io/github/saycm/huyaplus/BackgroundGameAudio.java"] = """package io.github.saycm.huyaplus;
+final class BackgroundGameAudio {
+ static boolean muteEnabled(){return true;}
+ static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> hooks,android.content.SharedPreferences prefs){}
+}"""
+SOURCES["io/github/saycm/huyaplus/BackgroundVideoPolicy.java"] = """package io.github.saycm.huyaplus;
+final class BackgroundVideoPolicy {static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> hooks,ClassLoader loader){}}
+"""
+SOURCES["io/github/saycm/huyaplus/NativeGameRoute.java"] = """package io.github.saycm.huyaplus;
+final class NativeGameRoute {static String gameKey(String action){return "";}
+ static android.content.Intent intent(android.app.Activity source,String action){throw new IllegalArgumentException();}}"""
 
 class HuyaLoaderLifecycleTest(unittest.TestCase):
+    def test_secondary_games_leave_primary_controls_and_daily_automation_untouched(self):
+        sources = {**SOURCES, **QUALITY_SOURCES}
+        sources["com/duowan/kiwi/hyextgame/impl/MiniGameHostActivity.java"] = """package com.duowan.kiwi.hyextgame.impl;
+public class MiniGameHostActivity extends android.app.Activity {}"""
+        sources["com/duowan/kiwi/immersepage/impl/ImmersePageActivity.java"] = """package com.duowan.kiwi.immersepage.impl;
+public class ImmersePageActivity extends android.app.Activity {}"""
+        sources["io/github/saycm/huyaplus/DailyAutomation.java"] = """package io.github.saycm.huyaplus;
+final class DailyAutomation {
+ static int created,opened;
+ DailyAutomation(io.github.libxposed.api.XposedModule m,android.content.SharedPreferences p,ClassLoader l){created++;}
+ void onOpen(android.content.Context c){opened++;}
+ void resumePendingLogin(){} boolean isIdle(){return true;}
+ void sendDiceGrain(long uid,String day,AutomationRules.GrainPart part,
+  java.util.function.BooleanSupplier allowed,NativeTaskRunner.ActionReply reply){}
+}"""
+        sources["io/github/saycm/huyaplus/SecondaryGameLifecycleTest.java"] = """
+package io.github.saycm.huyaplus;
+import android.app.Activity;import android.content.SharedPreferences;import android.os.Bundle;
+import io.github.libxposed.api.XposedModule;import java.lang.reflect.*;import java.util.*;
+import com.duowan.kiwi.hyextgame.impl.MiniGameHostActivity;
+public class SecondaryGameLifecycleTest {
+ static boolean enabled;
+ static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
+ static void lifecycle(Activity activity,String name)throws Throwable {
+  Method method=Activity.class.getDeclaredMethod(name);
+  XposedModule.invokeHook(method,new XposedModule.Chain(){
+   public Executable getExecutable(){return method;} public Object getThisObject(){return activity;}
+   public List<Object> getArgs(){return List.of();} public Object getArg(int i){throw new IndexOutOfBoundsException();}
+   public Object proceed()throws Throwable{method.invoke(activity);return null;}
+   public Object proceed(Object[] args)throws Throwable{return proceed();}
+  });
+ }
+ public static void main(String[] args)throws Throwable {
+  enabled=!args[0].equals("false");boolean auto=args[0].equals("auto");HuyaCompatEntry entry=new HuyaCompatEntry();
+  entry.onPackageReady(new XposedModule.PackageReadyParam(){
+   public String getPackageName(){return "com.duowan.kiwi";}public boolean isFirstPackage(){return true;}
+   public ClassLoader getClassLoader(){return SecondaryGameLifecycleTest.class.getClassLoader();}
+  });
+  Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");prefs.setAccessible(true);
+  prefs.set(entry,Proxy.newProxyInstance(SecondaryGameLifecycleTest.class.getClassLoader(),new Class<?>[]{SharedPreferences.class},
+   (p,m,a)->m.getName().equals("getBoolean")?enabled&&(auto?"daily_games":"background_games").equals(a[0]):a[1]));
+  Method init=HuyaCompatEntry.class.getDeclaredMethod("initializeHooks",ClassLoader.class);init.setAccessible(true);
+  init.invoke(entry,SecondaryGameLifecycleTest.class.getClassLoader());
+  MiniGameHostActivity game=new MiniGameHostActivity();game.displayId=2;
+  lifecycle(game,"onResume");
+  check(game.resumes==1,"real secondary game onResume must always proceed");
+  check(NativeP2pGuard.resumes==(enabled?0:1),"secondary game must not move the primary P2P controls when experiment is enabled");
+  check(DailyAutomation.opened==(enabled?0:1)&&DailyAutomation.created==(enabled?0:1),"secondary game must not start primary daily automation");
+  // The feature preference may turn off while a session closes; its onPause still belongs to the secondary display.
+  enabled=false;lifecycle(game,"onPause");
+  check(game.pauses==1,"real secondary game onPause must always proceed");
+  boolean installed=!args[0].equals("false");
+  check(NativeP2pGuard.pauses==(installed?0:1),"closing secondary game must not pause primary P2P controls");
+  int resumes=NativeP2pGuard.resumes,pauses=NativeP2pGuard.pauses,opened=DailyAutomation.opened;
+  for(Activity primary:List.of(new Activity(),new MiniGameHostActivity())){
+   lifecycle(primary,"onResume");lifecycle(primary,"onPause");
+   check(primary.resumes==1&&primary.pauses==1,"primary lifecycle must proceed");
+  }
+  Activity other=new Activity();other.displayId=3;lifecycle(other,"onResume");lifecycle(other,"onPause");
+  check(NativeP2pGuard.resumes==resumes+3&&NativeP2pGuard.pauses==pauses+3,"keep primary games and unrelated activities controlled");
+  check(DailyAutomation.opened==opened+3,"primary daily automation resumes normally");
+  check(installed||BackgroundGameDisplay.classifications==0,"disabled feature must not inspect activity displays");
+  int videoResumes=NativeP2pGuard.resumes,videoPauses=NativeP2pGuard.pauses,videoOpens=DailyAutomation.opened;
+  com.duowan.kiwi.immersepage.impl.ImmersePageActivity video=new com.duowan.kiwi.immersepage.impl.ImmersePageActivity();
+  video.displayId=4;lifecycle(video,"onResume");lifecycle(video,"onPause");
+  check(video.resumes==1&&video.pauses==1,"real video lifecycle still proceeds");
+  check(NativeP2pGuard.resumes==videoResumes&&NativeP2pGuard.pauses==videoPauses&&DailyAutomation.opened==videoOpens,
+   "private video lifecycle must not alter primary controls or recursively schedule daily tasks");
+  video.displayId=0;lifecycle(video,"onResume");lifecycle(video,"onPause");
+  check(NativeP2pGuard.resumes==videoResumes+1&&NativeP2pGuard.pauses==videoPauses+1&&DailyAutomation.opened==videoOpens+1,
+   "primary video remains part of normal foreground lifecycle");
+ }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="secondary-game-lifecycle-") as folder:
+            root = Path(folder)
+            files = []
+            for name, content in sources.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+                files.append(path)
+            module = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
+            classpath = os.pathsep.join(map(str, (root, SDK / "platforms/android-36/android.jar")))
+            result = subprocess.run([JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", classpath,
+                                     "-d", root, *files, module / "HuyaCompatEntry.java", module / "GlassSettings.java"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for enabled in ("true", "false", "auto"):
+                with self.subTest(experiment=enabled):
+                    result = subprocess.run([JDK / "bin" / ("java" + EXE), "-cp", classpath,
+                                             "io.github.saycm.huyaplus.SecondaryGameLifecycleTest", enabled],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_first_activity_uses_its_dynamic_loader_once(self):
         with tempfile.TemporaryDirectory(prefix="huya-loader-") as folder:
             root = Path(folder)

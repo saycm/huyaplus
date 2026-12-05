@@ -26,7 +26,25 @@ public class TaskGroupsTest {
  static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
  public static void main(String[] args){
   TaskWire.Struct day=group("每日赚金币",1,user(1,"整点领金币",0),user(2,"饭点领金币补贴",60));
-  if("selected".equals(args[0])){
+  if("reservation".equals(args[0])){
+   for(int type:new int[]{49,61}){
+   TaskWire.Struct reserve=user(8,"预约领金币",type);reserve.put(4,2);reserve.put(2,0);
+   reserve.put(14,"https://hd.huya.com/hyfe/reserve_claim_coins/index.html?hideBar=1");
+   TaskWire.Struct ad=user(9,"预约领金币",62);ad.put(4,2);
+   TaskWire.Struct mixed=s(0,"日常金币任务",2,6,4,Arrays.asList(
+     s(0,0,1,TaskWire.encode(reserve)),s(0,0,1,TaskWire.encode(ad))));
+   List<NativeTaskCatalog.Task> tasks=NativeTaskCatalog.readDailyGold(page(mixed));
+   NativeTaskCatalog.Task selected=tasks.stream().filter(t->t.id==8).findFirst().orElseThrow(
+     ()->new AssertionError("base reservation is missing from daily tasks"));
+   check(selected.skipReason().isEmpty(),"reservation must query its own state before progress reaches target");
+   check(tasks.stream().noneMatch(t->t.id==9),"reserve-success video task must not become a base reservation switch");
+   check(selected.statusLabel().contains("预约"),"reservation status must not say generic reward is ready");
+   reserve.put(14,"https://example.invalid/unrelated");
+   NativeTaskCatalog.Task unknown=NativeTaskCatalog.readDailyGold(page(group("每日赚金币",1,reserve)))
+     .stream().filter(t->t.id==8).findFirst().orElseThrow();
+   check(!unknown.skipReason().isEmpty(),"unverified activity page must not enter reservation protocol");
+   }
+  }else if("selected".equals(args[0])){
    TaskWire.Struct hourly=user(1,"整点领金币",1);
    hourly.put(4,2);
    TaskWire.Struct meal=user(2,"饭点领金币补贴",34);
@@ -85,7 +103,7 @@ class TaskGroupTests(unittest.TestCase):
                    ('TaskWire', 'GlassSettings', 'NativeTaskCatalog')], str(harness)],
                 capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for case in ('groups', 'vendor', 'selected'):
+            for case in ('groups', 'vendor', 'selected', 'reservation'):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [str(JDK / 'bin' / ('java' + EXE)), '-Dfile.encoding=UTF-8', '-cp', str(folder),

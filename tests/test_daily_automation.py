@@ -133,6 +133,8 @@ final class LocalTaskStore {
  final Runnable onAppend;
  LocalTaskStore(Context context){this(context,null);}
  LocalTaskStore(Context context,Runnable onAppend){this.onAppend=onAppend;}
+ interface EventListener {void event(String task,String target,String state,String detail);}
+ void setEventListener(EventListener listener){}
  boolean claim(String key){return ContentResolver.claims.add(key);}
  boolean hasClaim(String key){return ContentResolver.claims.contains(key);}
  boolean claimFirstGrainPart(String key,String day,long room){
@@ -153,6 +155,7 @@ final class LocalTaskStore {
  }
  void replaceTasks(String scope,List<NativeTaskCatalog.Task> tasks){if(onAppend!=null)onAppend.run();}
  void replaceDiceTasks(String scope,List<DiceTaskCatalog.Task> tasks){if(onAppend!=null)onAppend.run();}
+ void replaceGameTasks(String scope,GameTaskCatalog.Snapshot tasks){if(onAppend!=null)onAppend.run();}
  ArrayList<Bundle> events(){
   ArrayList<Bundle> pending=new ArrayList<>();
   for(Bundle row:localEvents)if(row.getLong("id")>acknowledged)pending.add(row);
@@ -327,7 +330,7 @@ public class DailyEngineTest {
  public static void main(String[] args) throws Throwable {
   boolean enabled=!"disabled".equals(args[0])&&!"sync-storm".equals(args[0])
     &&!"auto-sync".equals(args[0])&&!"sync-during".equals(args[0])
-    &&!args[0].startsWith("sync-")&&!args[0].startsWith("dice-");
+    &&!args[0].startsWith("sync-")&&!args[0].startsWith("dice-")&&!"parallel-gift-video".equals(args[0]);
   final boolean[] signOn={enabled};
   if("sync-storm".equals(args[0])||"sync-during".equals(args[0]))ContentResolver.delaySync=true;
   if("module-stopped".equals(args[0])||"sync-resume".equals(args[0]))ContentResolver.blocked=true;
@@ -355,7 +358,10 @@ public class DailyEngineTest {
    new Class<?>[]{SharedPreferences.class},(proxy,method,values)->{
     if("native-failure".equals(args[0])&&"getBoolean".equals(method.getName())
       &&GlassSettings.KEY_NATIVE_TASKS.equals(values[0]))throw new IllegalStateException("task center preferences unavailable");
-    if("getBoolean".equals(method.getName()))return signOn[0]&&GlassSettings.KEY_AUTO_SIGN.equals(values[0]);
+    if("getBoolean".equals(method.getName()))return signOn[0]&&GlassSettings.KEY_AUTO_SIGN.equals(values[0])
+      ||("parallel-badges-video".equals(args[0])||"parallel-gift-video".equals(args[0]))
+        &&GlassSettings.KEY_VIDEO_COINS.equals(values[0])
+      ||"parallel-gift-video".equals(args[0])&&GlassSettings.KEY_AUTO_GIFT.equals(values[0]);
     if("getString".equals(method.getName()))return GlassSettings.KEY_TASK_INTERVAL.equals(values[0])?"5":"";
     throw new AssertionError("Unexpected preference access");
    });
@@ -363,6 +369,48 @@ public class DailyEngineTest {
   ClassLoader loader=DailyEngineTest.class.getClassLoader();
 
   DailyAutomation engine=new DailyAutomation(module,prefs,loader);
+  if(args[0].startsWith("manual-video")){
+   NativeTaskAutomation tasks=new NativeTaskAutomation(module,prefs,loader,new LocalTaskStore(context),engine);
+   tasks.onActivity(context);VideoCoinAutomation.hold=true;
+   if(args[0].equals("manual-video-logout")){
+    bxa.uid=0;tasks.startVideoTest();
+    if(VideoCoinAutomation.starts!=0||!tasks.isIdle())throw new AssertionError("logged out manual task started");return;
+   }
+   tasks.startVideoTest();tasks.startVideoTest();
+   if(VideoCoinAutomation.starts!=1||!VideoCoinAutomation.manual||tasks.isIdle()||!tasks.videoTestRunning())throw new AssertionError("manual start missing or duplicated");
+   tasks.onReady(bxa.uid);
+   if(VideoCoinAutomation.starts!=1||TestServer.lists!=0||TestServer.signs!=0)throw new AssertionError("test button dispatched unrelated tasks");
+   tasks.invalidateTaskLists();
+   if(!tasks.isIdle()||tasks.videoTestRunning()||VideoCoinAutomation.cancels!=1)throw new AssertionError("manual task did not release media ownership");
+   tasks.startVideoTest();
+   if(VideoCoinAutomation.starts!=2)throw new AssertionError("manual retry blocked by daily attempt guard");return;
+  }
+  if("pending-account-after-badges".equals(args[0])){
+   TestServer.drop=true;
+   engine.onOpen(context);Handler.advance(1000);
+   bxa.uid=222;TestServer.drop=false;
+   engine.onOpen(context);Handler.advance(90000);
+   Field pending=DailyAutomation.class.getDeclaredField("pendingLogin");pending.setAccessible(true);
+   if(TestServer.lists!=2||TestServer.signs!=2||pending.getLong(engine)!=0)
+    throw new AssertionError("new account stranded after old badges: lists="+TestServer.lists
+     +", signs="+TestServer.signs+", pending="+pending.getLong(engine));
+   return;
+  }
+  if("parallel-gift-video".equals(args[0])){
+   VideoCoinAutomation.hold=true;
+   engine.onOpen(context);Handler.advance(10000);
+   if(VideoCoinAutomation.starts!=1||LocalTaskStore.localEvents.stream().noneMatch(
+     row->"免费虎粮".equals(row.getString("task",""))&&row.getString("detail","").contains("未配置")))
+    throw new AssertionError("held video blocked the independent gift configuration check");
+   return;
+  }
+  if("parallel-badges-video".equals(args[0])){
+   TestServer.drop=true;VideoCoinAutomation.hold=true;
+   engine.onOpen(context);Handler.advance(10000);
+   if(VideoCoinAutomation.starts!=1||TestServer.signs!=0)
+    throw new AssertionError("unanswered badge tree blocked the independent background video tree");
+   return;
+  }
   if("sync-batch-failure".equals(args[0])){
    LocalTaskStore journal=new LocalTaskStore(context);
    for(int i=0;i<120;i++)journal.append("bulk",String.valueOf(i),"成功","");
@@ -562,7 +610,7 @@ class DailyAutomationTest(unittest.TestCase):
                 capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            for case in ("legacy-claim", "timeout", "success", "current-version", "disabled", "logout", "module-stopped", "auto-sync",
+            for case in ("manual-video", "manual-video-logout", "pending-account-after-badges", "parallel-gift-video", "parallel-badges-video", "legacy-claim", "timeout", "success", "current-version", "disabled", "logout", "module-stopped", "auto-sync",
                          "malformed-badge", "stale-sign-status", "malformed-sign-receipt",
                          "reward", "reward-timeout", "reward-wrong-account", "sign-timeout", "sign-rejected",
                          "sync-during", "sync-storm", "sync-resume", "native-failure",

@@ -317,7 +317,7 @@ public final class TaskLogActivity extends Activity {
             if ("成功".equals(state)) success++;
             else if ("失败".equals(state)) failed++;
             else if ("未确认".equals(state) || "结果未确认".equals(state)
-                    || "服务端未确认".equals(state) || "未完成".equals(state)) uncertain++;
+                    || "服务端未确认".equals(state) || "未完成".equals(state) || "未执行".equals(state)) uncertain++;
         }
         return entries.size() + " 条日志 · 成功 " + success + " · 失败 " + failed
                 + " · 未确认/未完成 " + uncertain

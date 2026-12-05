@@ -131,9 +131,15 @@ final class DailyAutomation {
                 module.log(Log.WARN, "FuckAD", "Invalid automation interval");
             }
         }
-        if (store == null) store = new LocalTaskStore(context, this::requestLogSync);
+        if (store == null) {
+            TaskReminder reminder = new TaskReminder(context, prefs);
+            store = new LocalTaskStore(context, this::requestLogSync);
+            store.setEventListener(reminder::event);
+        }
         if (nativeTasks == null) nativeTasks = new NativeTaskAutomation(module, prefs, loader, store, this);
         nativeTasks.onActivity(current);
+        if (current instanceof android.app.Activity)
+            VideoCoinTestButton.onResume((android.app.Activity) current, nativeTasks, prefs);
         if (!syncRegistered) {
             syncReceiver = new BroadcastReceiver() {
                 @Override public void onReceive(Context sender, Intent intent) {
@@ -212,13 +218,13 @@ final class DailyAutomation {
     private void updateTaskSnapshotScope(long uid) {
         String scope = uid > 0 ? dayKey(uid) : "";
         if (scope.equals(taskSnapshotScope)) return;
+        nativeTasks.invalidateTaskLists();
         try {
             store.selectTaskScope(scope);
         } catch (RuntimeException failure) {
             scope = "";
         }
         taskSnapshotScope = scope;
-        nativeTasks.invalidateTaskLists();
         pendingLogin = uid;
         requestLogSync();
     }
@@ -260,9 +266,11 @@ final class DailyAutomation {
             grainBudget = -1;
         }
         if (first) log("每日任务", "", "开始", "今日首次打开，登录已就绪");
-        Runnable nativePhase = () -> startNativeTasks(uid, () -> {
+        startNativeTasks(uid, () -> {});
+        Runnable giftPhase = () -> {
             if (gift && giftAllowed()) startGiftChecks(uid, day);
-        });
+            resumePendingLogin();
+        };
         try {
             boolean runSign = sign && !store.hasClaim("badge-tasks/" + day);
             if (runSign || gift) installCallbacks();
@@ -270,14 +278,14 @@ final class DailyAutomation {
                 signed = 0;
                 alreadySigned = 0;
                 failed = 0;
-                afterBadges = nativePhase;
+                afterBadges = giftPhase;
                 fetchBadges();
             } else {
-                nativePhase.run();
+                giftPhase.run();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             log("每日任务", "", "失败", "接口初始化失败：" + failure.getClass().getSimpleName());
-            if (afterBadges == null) startNativeTasks(uid, () -> {});
+            if (afterBadges == null) giftPhase.run();
             else finishBadges();
         }
     }
@@ -701,7 +709,7 @@ final class DailyAutomation {
                 if (giftRound != null) continueGiftRound(giftRound);
                 return;
             }
-            if (isIdle() && nativeTasks.isIdle()) beginGifts(uid, day);
+            if (isIdle() && nativeTasks.grainIdle()) beginGifts(uid, day);
             else delay = requestInterval;
         } catch (ReflectiveOperationException | RuntimeException failure) {
             log("免费虎粮", "", "失败", "库存检查未启动：" + failure.getClass().getSimpleName());

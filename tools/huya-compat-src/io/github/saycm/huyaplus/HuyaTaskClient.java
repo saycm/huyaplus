@@ -139,7 +139,10 @@ final class HuyaTaskClient {
     void send(long account, String servant, String function, TaskWire.Struct body, NativeTaskRunner.Reply reply) {
         AtomicBoolean delivered = new AtomicBoolean();
         try {
-            boolean query = "wupui".equals(servant) && "getLiveBoxUserGrowthPage".equals(function);
+            boolean query = "wupui".equals(servant) && ("getLiveBoxUserGrowthPage".equals(function)
+                    || "getGoldCoinCumulativeTask".equals(function));
+            boolean watchClaim = "wupui".equals(servant) && "receiveGoldCoinWatchVideoReward".equals(function);
+            boolean games = "wupui".equals(servant) && "getMiniGameTaskList".equals(function);
             boolean reward = "wupui".equals(servant) && "receiveRewardTaskPrize".equals(function);
             boolean userReward = "commui".equals(servant) && "receiveUserLevelTaskPrize".equals(function);
             boolean progress = "commui".equals(servant)
@@ -150,6 +153,11 @@ final class HuyaTaskClient {
                     && "reportUserTaskClickEvent".equals(function);
             boolean meal = "webActUI".equals(servant)
                     && ("getUserTaskDetailByTaskId".equals(function) || "receivePrize".equals(function));
+            boolean reservation = "wupui".equals(servant)
+                    && ("getGoldCoinReserveStatus".equals(function)
+                    || "handleGoldCoinReserve".equals(function) || "awardGoldCoinReservePrize".equals(function))
+                    || "webActUI".equals(servant)
+                    && ("getUserContinueSignAwards".equals(function) || "signIn".equals(function));
             boolean badge = "wupui".equals(servant)
                     && ("queryFansGroupTaskInfo".equals(function) || "operateFansBox".equals(function));
             boolean dice = "wupui".equals(servant)
@@ -159,7 +167,7 @@ final class HuyaTaskClient {
                     || "getJumpGameTaskList".equals(function)
                     || "claimJumpGameTaskReward".equals(function)
                     || "rollJumpGameDice".equals(function));
-            if (!query && !reward && !userReward && !progress && !coop && !market && !dice && !meal && !badge) {
+            if (!query && !watchClaim && !games && !reward && !userReward && !progress && !coop && !market && !dice && !meal && !badge && !reservation) {
                 throw new IllegalArgumentException("Unsupported task endpoint");
             }
             verifySession(account);

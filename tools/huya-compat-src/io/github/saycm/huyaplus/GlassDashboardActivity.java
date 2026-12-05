@@ -10,6 +10,8 @@ import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Switch;
+import android.widget.Toast;
 
 public final class GlassDashboardActivity extends Activity {
     private static final long DETECT_TIMEOUT_MS = 4000L;
@@ -38,6 +40,16 @@ public final class GlassDashboardActivity extends Activity {
         details.setOnClickListener(view ->
                 startActivity(new Intent(this, AppDetailActivity.class)));
         findViewById(R.id.action_authorize_root).setOnClickListener(view -> requestRoot());
+        Switch hideIcon = findViewById(R.id.switch_hide_launcher_icon);
+        hideIcon.setChecked(LauncherIcon.hidden(this));
+        hideIcon.setOnCheckedChangeListener((button, hidden) -> {
+            try {
+                LauncherIcon.setHidden(this, hidden);
+            } catch (RuntimeException failure) {
+                hideIcon.setChecked(LauncherIcon.hidden(this));
+                Toast.makeText(this, R.string.hide_launcher_icon_failed, Toast.LENGTH_SHORT).show();
+            }
+        });
 
         bindLink(R.id.community_channel_row, R.string.channel_url);
         bindLink(R.id.community_discussion_row, R.string.discussion_url);
@@ -46,6 +58,7 @@ public final class GlassDashboardActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        ((Switch) findViewById(R.id.switch_hide_launcher_icon)).setChecked(LauncherIcon.hidden(this));
         if (handler != null) handler.removeCallbacksAndMessages(null);
         checkFrameworkState();
         String version = HuyaVersion.installed(this);

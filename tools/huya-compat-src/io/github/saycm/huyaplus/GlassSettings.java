@@ -28,16 +28,29 @@ public final class GlassSettings {
     public static final String KEY_AUTO_GIFT = "auto_gift";
     public static final String KEY_GIFT_ROOMS = "gift_rooms";
     public static final String KEY_NATIVE_TASKS = "native_tasks";
+    public static final String KEY_BACKGROUND_GAMES = "background_games";
+    public static final String KEY_BACKGROUND_MEDIA_MUTE = "background_media_mute";
+    public static final String KEY_AUTO_RED_PACKETS = "auto_ad_red_packets";
+    public static final String KEY_DAILY_GAMES = "daily_games";
+    public static final String KEY_VIDEO_COINS = "video_coins_auto_all";
+    public static final String KEY_VIDEO_COIN_BUTTON = "video_coin_floating_button";
+    public static final String KEY_DAILY_GAMES_EPOCH = "daily_games_epoch";
     public static final String KEY_AUTO_DICE = "auto_dice";
     public static final String KEY_DICE_MISSIONS = "dice_missions";
     public static final String KEY_DICE_WELFARE_SIGN = "dice_welfare_sign";
     public static final String KEY_TASK_INTERVAL = "task_interval_seconds";
+    public static final String KEY_TASK_REMINDER = "task_reminder";
     public static final String KEY_TASK_ENABLED_PREFIX = "task_enabled_v1/";
 
     static boolean defaultEnabled(String key) {
         return !KEY_P2P_EXPERIMENT.equals(key)
                 && !KEY_P2P_OVERLAY.equals(key)
                 && !KEY_MONITOR_UPLOAD.equals(key)
+                && !KEY_BACKGROUND_GAMES.equals(key)
+                && !KEY_AUTO_RED_PACKETS.equals(key)
+                && !KEY_DAILY_GAMES.equals(key)
+                && !KEY_VIDEO_COINS.equals(key)
+                && !KEY_VIDEO_COIN_BUTTON.equals(key)
                 && !KEY_VIP_4K.equals(key)
                 && !KEY_RECOMMEND_VIDEO.equals(key)
                 && !KEY_LIVE_AD_BANNER.equals(key);
@@ -45,6 +58,8 @@ public final class GlassSettings {
 
     enum NavigationEntry {
         HOME_HOT_TAB("首页 · 热门标签", -1),
+        HOME_ENTERTAINMENT_TAB("首页 · 娱乐标签", -1),
+        HOME_ANNUAL_TEAM_TAB("首页 · 年度团队赛标签", -1),
         HOME_GAME_ENTRY("首页 · 游戏入口", -1),
         CATEGORY_VIDEO("直播分类 · 穿插视频", -1),
         FOLLOW_RELATED_VIDEO("关注页 · 相关视频", -1),

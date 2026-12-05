@@ -1,11 +1,14 @@
 package io.github.saycm.huyaplus;
 
+import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
 import java.text.SimpleDateFormat;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Date;
@@ -14,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
 import io.github.libxposed.api.XposedModule;
@@ -32,8 +36,17 @@ final class NativeTaskAutomation {
     private final Set<String> diceListsRead = new HashSet<>();
     private final Set<String> coinListsRead = new HashSet<>();
     private final Set<String> pendingGrainChecks = new HashSet<>();
+    private final Set<String> gameRuns = new HashSet<>();
+    private WeakReference<Activity> mainActivity = new WeakReference<>(null);
+    private GameTaskRunner gameRunner;
+    private VideoCoinAutomation videoRunner;
+    private CumulativeGoldRunner cumulativeRunner;
+    private final Set<String> cumulativeCompleted = new HashSet<>();
+    private final Set<String> videoRuns = new HashSet<>();
+    private int gameGeneration;
     private Object context;
-    private boolean running;
+    private static final String DICE = "dice", COINS = "coins", RED_PACKETS = "red-packets", MEDIA = "media", CUMULATIVE = "cumulative";
+    private final Set<String> runningTrees = new HashSet<>();
     private String diceMonitor;
     private String coinMonitor, coinTaskScope, coinAttemptSlot;
     private Runnable coinCheck;
@@ -52,12 +65,24 @@ final class NativeTaskAutomation {
     }
 
     void onActivity(Object current) {
-        if (current != null) context = current;
+        if (current instanceof Context) context = ((Context) current).getApplicationContext();
+        if (current instanceof Activity) {
+            Activity activity = (Activity) current;
+            if (!activity.isFinishing() && !activity.isDestroyed()
+                    && !BackgroundGameDisplay.isSecondaryGameActivity(activity)
+                    && !VideoCoinAutomation.isSecondaryVideo(activity)) {
+                mainActivity = new WeakReference<>(activity);
+            }
+        }
     }
 
     void invalidateTaskLists() {
         diceListsRead.clear();
         coinListsRead.clear();
+        ++gameGeneration;
+        if (gameRunner != null) gameRunner.cancel();
+        if (videoRunner != null) videoRunner.cancel();
+        if (cumulativeRunner != null) cumulativeRunner.cancel();
     }
 
     void onReady(long account) {
@@ -66,7 +91,7 @@ final class NativeTaskAutomation {
 
     void onReady(long account, Runnable finished) {
         if (prefs == null) { finished.run(); return; }
-        if (running) return;
+        if (!isIdle()) return;
         String date = currentDate();
         int seconds;
         try { seconds = NativeTaskCatalog.intervalSeconds(prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")); }
@@ -76,31 +101,55 @@ final class NativeTaskAutomation {
             return;
         }
         long interval = seconds * 1000L;
-        Runnable complete = () -> finishRun(() -> {
-            finished.run();
-            monitorDice(account, date, interval);
-            monitorCoins(account, date, interval);
-        });
         String dayKey = account + "/" + date;
         boolean first = seen.add(dayKey);
+        // Register all branches before any synchronous completion can resume a pending login.
+        Collections.addAll(runningTrees, DICE, COINS, RED_PACKETS, MEDIA);
+        int[] remaining = {4};
+        Runnable complete = () -> { if (--remaining[0] == 0) finished.run(); };
+        startTree(DICE, done -> runDiceTree(account, date, interval, first, done), () -> {
+            monitorDice(account, date, interval);
+            complete.run();
+        });
+        startTree(COINS, done -> runCoins(account, date, interval, done), () -> {
+            monitorCoins(account, date, interval);
+            complete.run();
+        });
+        startTree(RED_PACKETS, done -> RedPacketAutomation.run(account, date, interval, client, prefs, store,
+                () -> date.equals(currentDate()), done), complete);
+        startTree(MEDIA, done -> runGames(account, date, interval,
+                () -> runVideoCoins(account, date, done)), complete);
+    }
+
+    private void startTree(String tree, java.util.function.Consumer<Runnable> start, Runnable finished) {
+        runningTrees.add(tree);
+        AtomicBoolean completed = new AtomicBoolean();
+        Runnable done = () -> { if (completed.compareAndSet(false, true)) finishTree(tree, finished); };
+        try { start.accept(done); }
+        catch (RuntimeException failure) {
+            log("任务调度", tree, "未执行", "本任务树启动失败，其他任务树继续执行");
+            done.run();
+        }
+    }
+
+    private void finishTree(String tree, Runnable finished) {
+        if (!runningTrees.remove(tree)) return;
+        finished.run();
+        if (isIdle()) gifts.resumePendingLogin();
+    }
+
+    private void runDiceTree(long account, String date, long interval, boolean first, Runnable finished) {
+        String dayKey = account + "/" + date;
         if (!first && diceListsRead.contains(dayKey)) {
             if (shouldRecheckGrain(dayKey)) {
-                running = true;
-                handler.postDelayed(() -> runDiceMissions(account, date, interval, true,
-                        () -> runCoins(account, date, interval, complete)), interval);
-            } else if (!coinListsRead.contains(coinListKey(account, date))
-                    && prefs.getBoolean(GlassSettings.KEY_NATIVE_TASKS, false)) {
-                running = true;
-                runCoins(account, date, interval, complete);
-            } else complete.run();
+                handler.postDelayed(() -> runDiceMissions(account, date, interval, true, finished), interval);
+            } else finished.run();
             return;
         }
-        running = true;
         Runnable tasks = () -> runDiceMissions(account, date, interval, false, () -> {
-            Runnable coins = () -> runCoins(account, date, interval, complete);
             if (first && prefs.getBoolean(GlassSettings.KEY_AUTO_DICE, false)) {
-                handler.postDelayed(() -> rollDice(account, date, interval, coins), interval);
-            } else coins.run();
+                handler.postDelayed(() -> rollDice(account, date, interval, finished), interval);
+            } else finished.run();
         });
         if (first && prefs.getBoolean(GlassSettings.KEY_DICE_WELFARE_SIGN, false)) {
             new WelfareSignRunner(new WelfareSignRunner.Host() {
@@ -127,15 +176,158 @@ final class NativeTaskAutomation {
         } else tasks.run();
     }
 
-    private void finishRun(Runnable finished) {
-        running = false;
-        finished.run();
-        gifts.resumePendingLogin();
+    String startVideoTest() {
+        if (runningTrees.contains(MEDIA) || gameRunner != null || videoRunner != null)
+            return "后台视频或小游戏正在运行，请结束后再测试";
+        try {
+            long account = client.loggedInUid();
+            if (!(context instanceof Context) || prefs == null || account <= 0)
+                return "请先登录虎牙后再测试";
+            String date = currentDate();
+            log("视频金币手动测试", "全部宝箱", "开始", "前台按钮触发，仅执行视频金币任务");
+            startTree(MEDIA, done -> {
+                videoRunner = new VideoCoinAutomation((Context) context, prefs, client, store,
+                        account, date, clock, () -> { videoRunner = null; done.run(); }, true);
+                videoRunner.start();
+            }, () -> log("视频金币手动测试", "全部宝箱", "结束", "本次视频金币测试结束，具体结果请查看视频金币日志"));
+            return "已触发视频金币，请查看任务日志";
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            log("视频金币手动测试", "全部宝箱", "未执行", "账号或后台任务入口未就绪");
+            return "账号或后台任务入口未就绪";
+        }
+    }
+
+    boolean videoTestRunning() { return videoRunner != null; }
+
+    private void runVideoCoins(long account, String date, Runnable finished) {
+        try {
+            if (!(context instanceof Context) || !date.equals(currentDate())
+                    || client.loggedInUid() != account || !prefs.getBoolean(GlassSettings.KEY_VIDEO_COINS, false)
+                    || !videoRuns.add(account + "/" + date)) { finished.run(); return; }
+            videoRunner = new VideoCoinAutomation((Context) context, prefs, client, store,
+                    account, date, clock, () -> { videoRunner = null; finished.run(); });
+            videoRunner.start();
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            log("视频金币后台自动领取", "全部宝箱", "未执行", "后台计时配置或入口不可用，未继续操作");
+            finished.run();
+        }
+    }
+
+    private void runGames(long account, String date, long interval, Runnable finished) {
+        String epoch;
+        final String slot;
+        try {
+            if (!date.equals(currentDate()) || client.loggedInUid() != account) { finished.run(); return; }
+            epoch = prefs.getString(GlassSettings.KEY_DAILY_GAMES_EPOCH, "");
+            slot = account + "/" + date + (prefs.getBoolean(GlassSettings.KEY_DAILY_GAMES, false)
+                    ? "/enabled/" + epoch : "/audit");
+            if (gameRuns.contains(slot)) { finished.run(); return; }
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            log("小游戏任务", "", "停止", "游戏配置不可用，未启动或领取");
+            finished.run();
+            return;
+        }
+        int generation = ++gameGeneration;
+        class Games implements GameTaskRunner.Host {
+            final Object owner = new Object();
+            final BackgroundGameDisplay display = BackgroundGameDisplay.current();
+            GameTaskCatalog.Snapshot snapshot;
+            GameTaskRunner runner;
+            boolean attemptedStart, resumed;
+
+            @Override public boolean active(long uid, String day) {
+                try {
+                    return generation == gameGeneration && day.equals(currentDate())
+                            && epoch.equals(prefs.getString(GlassSettings.KEY_DAILY_GAMES_EPOCH, ""))
+                            && client.loggedInUid() == uid;
+                } catch (ReflectiveOperationException | RuntimeException failure) { return false; }
+            }
+            @Override public boolean enabled() { return prefs.getBoolean(GlassSettings.KEY_DAILY_GAMES, false); }
+            private String action(GameTaskCatalog.Task task) {
+                if (!task.isTrial() || !task.blocked.isEmpty() || task.gameId.isEmpty()) return "";
+                if (task.gameId.equals(NativeGameRoute.gameKey(task.action))) return task.action;
+                if (snapshot != null) for (GameTaskCatalog.Entrance entrance : snapshot.entrances) {
+                    if (task.gameId.equals(entrance.id) && entrance.blocked.isEmpty()
+                            && task.gameId.equals(NativeGameRoute.gameKey(entrance.action))) return entrance.action;
+                }
+                return "";
+            }
+            @Override public boolean playable(GameTaskCatalog.Task task) { return !action(task).isEmpty(); }
+            @Override public boolean rewardAllowed(GameTaskCatalog.Task task) {
+                return task.isCumulative() ? task.claimable() : playable(task);
+            }
+            @Override public boolean hasClaim(String key) {
+                try { return store.hasClaim(key); }
+                catch (RuntimeException failure) { log("去重", "失败", "记录不可用，未启动游戏"); return true; }
+            }
+            @Override public boolean claim(String key) {
+                try { return store.claim(key); }
+                catch (RuntimeException failure) { log("去重", "失败", "记录不可用，停止游戏任务"); return false; }
+            }
+            @Override public void readSnapshot(NativeTaskRunner.Reply reply) {
+                client.send(account, "wupui", "getMiniGameTaskList", new TaskWire.Struct()
+                        .field(1, 1).field(2, new java.util.LinkedHashMap<>()),
+                        (body, code) -> handler.post(() -> reply.complete(body, code)));
+            }
+            @Override public void claimReward(GameTaskCatalog.Task task, NativeTaskRunner.ActionReply reply) {
+                client.send(account, "wupui", "receiveRewardTaskPrize", task.request(1),
+                        (body, code) -> handler.post(() -> {
+                            boolean success = code == 0 && body.number(0) == 1 && body.number(3) == 0;
+                            reply.complete(success, success ? "服务端接收领奖，等待重新查询确认"
+                                    : "领奖返回异常或认证校验，未确认到账");
+                        }));
+            }
+            @Override public void play(GameTaskCatalog.Task task, java.util.function.BooleanSupplier allowed,
+                                       java.util.function.Consumer<GameStartResult> reply) {
+                attemptedStart = true;
+                Activity activity = mainActivity.get();
+                String route = action(task);
+                if (display == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    reply.accept(GameStartResult.HOST_UNAVAILABLE); return;
+                }
+                if (route.isEmpty()) { reply.accept(GameStartResult.ROUTE_INVALID); return; }
+                if (!allowed.getAsBoolean()) { reply.accept(GameStartResult.CANCELLED); return; }
+                log("后台声音", "设置", BackgroundGameAudio.muteEnabled()
+                        ? "小游戏静音开启，仅处理本次后台窗口" : "小游戏静音关闭，保持原有声音");
+                try {
+                    display.play(activity, NativeGameRoute.intent(activity, route), owner, allowed,
+                            result -> handler.post(() -> {
+                                if (result == GameStartResult.READY) resumed = true;
+                                reply.accept(result);
+                            }));
+                } catch (IllegalArgumentException failure) { reply.accept(GameStartResult.ROUTE_INVALID); }
+            }
+            @Override public void stopOwned(Runnable released) {
+                if (display == null) handler.post(released);
+                else display.stop(owner, () -> handler.post(released));
+            }
+            @Override public void later(long millis, Runnable run) { handler.postDelayed(run, millis); }
+            @Override public void publish(GameTaskCatalog.Snapshot tasks) {
+                snapshot = tasks;
+                store.replaceGameTasks(account + "/" + date, tasks);
+                gameRuns.add(slot);
+            }
+            @Override public void log(String title, String state, String detail) {
+                NativeTaskAutomation.this.log("小游戏任务", title, state, detail);
+            }
+        }
+        Games host = new Games();
+        host.runner = new GameTaskRunner(host, interval, () -> {
+            if (host.attemptedStart && !host.resumed) gameRuns.remove(slot);
+            if (gameRunner == host.runner) gameRunner = null;
+            finished.run();
+        });
+        gameRunner = host.runner;
+        gameRunner.start(account, date);
     }
 
     private NativeTaskRunner coinRunner(long account, String date, long interval, Runnable finished) {
+        return new NativeTaskRunner(coinHost(account, date, interval), interval, finished);
+    }
+
+    private NativeTaskRunner.Host coinHost(long account, String date, long interval) {
         String slot = coinListKey(account, date);
-        return new NativeTaskRunner(new NativeTaskRunner.Host() {
+        return new NativeTaskRunner.Host() {
             @Override public boolean enabled() { return prefs.getBoolean(GlassSettings.KEY_NATIVE_TASKS, false); }
             @Override public long now() { return clock.getAsLong(); }
             @Override public long uid() {
@@ -161,6 +353,9 @@ final class NativeTaskAutomation {
                 catch (RuntimeException failure) {
                     log("任务列表", "失败", "任务清单保存失败，仍按当前开关执行");
                 }
+                for (NativeTaskCatalog.Task task : tasks) {
+                    if (task.isCumulativeReward()) watchCumulative(account, date, interval, task);
+                }
             }
             @Override public void log(String title, String state, String detail) {
                 NativeTaskAutomation.this.log("每日赚金币", title, state, detail);
@@ -175,7 +370,41 @@ final class NativeTaskAutomation {
                 client.send(account, servant, function, body,
                         (result, code) -> handler.post(() -> reply.complete(result, code)));
             }
-        }, interval, finished);
+        };
+    }
+
+    private void watchCumulative(long account, String date, long interval, NativeTaskCatalog.Task task) {
+        String scope = account + "/" + date + "/" + task.id + "/" + task.target;
+        if (runningTrees.contains(CUMULATIVE) || cumulativeCompleted.contains(scope)) return;
+        if (!prefs.getBoolean(GlassSettings.KEY_NATIVE_TASKS, false)
+                || !prefs.getBoolean(task.settingsKey(), true)) {
+            log("每日赚金币", task.title, "已关闭", "累计奖励开关已关闭，不检查或领取");
+            return;
+        }
+        if (task.received != 0) {
+            cumulativeCompleted.add(scope);
+            log("每日赚金币", task.title, "已领取", "服务端目录已标记累计奖励领取");
+            return;
+        }
+        startTree(CUMULATIVE, done -> {
+            CumulativeGoldRunner[] owner = new CumulativeGoldRunner[1];
+            owner[0] = new CumulativeGoldRunner(coinHost(account, date, interval), interval, task, account, date,
+                    updated -> {
+                        if (!(account + "/" + date).equals(coinTaskScope)) return;
+                        java.util.ArrayList<NativeTaskCatalog.Task> next = new java.util.ArrayList<>(coinTasks);
+                        for (int i = 0; i < next.size(); i++) {
+                            if (next.get(i).key().equals(updated.key())) next.set(i, updated);
+                        }
+                        coinTasks = next;
+                        store.replaceTasks(coinTaskScope, next);
+                    }, () -> {
+                        if (owner[0].confirmed()) cumulativeCompleted.add(scope);
+                        if (cumulativeRunner == owner[0]) cumulativeRunner = null;
+                        done.run();
+                    });
+            cumulativeRunner = owner[0];
+            cumulativeRunner.start();
+        }, () -> {});
     }
 
     private void runCoins(long account, String date, long interval, Runnable finished) {
@@ -375,25 +604,24 @@ final class NativeTaskAutomation {
                         diceMonitor = null;
                         return;
                     }
-                    if (!running && gifts.isIdle()) {
-                        running = true;
-                        Runnable checked = () -> finishRun(() -> {
+                    if (!runningTrees.contains(DICE) && gifts.isIdle()) {
+                        startTree(DICE, done -> {
+                            Runnable roll = () -> {
+                                if (prefs.getBoolean(GlassSettings.KEY_AUTO_DICE, false)) {
+                                    rollDice(account, date, interval, done);
+                                } else done.run();
+                            };
+                            if (shouldRecheckGrain(key)) runDiceMissions(account, date, interval, true, roll);
+                            else roll.run();
+                        }, () -> {
                             if (!key.equals(diceMonitor)) return;
                             if (diceMonitoringNeeded(key)) handler.postDelayed(this, DICE_CHECK_INTERVAL);
                             else diceMonitor = null;
                         });
-                        Runnable roll = () -> {
-                            if (prefs.getBoolean(GlassSettings.KEY_AUTO_DICE, false)) {
-                                rollDice(account, date, interval, checked);
-                            } else checked.run();
-                        };
-                        if (shouldRecheckGrain(key)) runDiceMissions(account, date, interval, true, roll);
-                        else roll.run();
                         return;
                     }
                 } catch (ReflectiveOperationException | RuntimeException failure) {
                     log("每日投骰子", "", "未确认", "库存复核失败，本轮未投骰");
-                    running = false;
                 }
                 handler.postDelayed(this, DICE_CHECK_INTERVAL);
             }
@@ -432,31 +660,42 @@ final class NativeTaskAutomation {
     private void monitorCoins(long account, String date, long interval) {
         String key = account + "/" + date;
         try {
-            if (!date.equals(currentDate()) || client.loggedInUid() != account
-                    || !coinMonitoringNeeded(key) || key.equals(coinMonitor)) return;
+            if (client.loggedInUid() != account || !coinMonitoringNeeded(key)) return;
+            String today = currentDate();
+            if (!date.equals(today)) {
+                store.selectTaskScope(account + "/" + today);
+                monitorCoins(account, today, interval);
+                return;
+            }
+            if (key.equals(coinMonitor)) return;
             if (coinCheck != null) handler.removeCallbacks(coinCheck);
             coinMonitor = key;
             coinCheck = new Runnable() {
                 @Override public void run() {
                     if (this != coinCheck) return;
                     try {
-                        if (!date.equals(currentDate()) || client.loggedInUid() != account
+                        if (client.loggedInUid() != account
                                 || !coinMonitoringNeeded(key)) {
                             coinMonitor = null; coinCheck = null;
                             return;
                         }
-                        if (running || !gifts.isIdle()) {
+                        if (runningTrees.contains(COINS)) {
                             handler.postDelayed(this, 60000L);
                             return;
                         }
-                        running = true;
-                        runCoins(account, date, interval, () -> finishRun(() -> {
+                        String today = currentDate();
+                        if (!date.equals(today)) {
+                            store.selectTaskScope(account + "/" + today);
+                            coinMonitor = null; coinCheck = null;
+                            monitorCoins(account, today, interval);
+                            return;
+                        }
+                        startTree(COINS, done -> runCoins(account, date, interval, done), () -> {
                             if (this == coinCheck) {
                                 handler.postDelayed(this, nextCoinCheckDelay(account, date, interval));
                             }
-                        }));
+                        });
                     } catch (ReflectiveOperationException | RuntimeException failure) {
-                        running = false;
                         coinMonitor = null; coinCheck = null;
                         log("每日赚金币", "", "未确认", "时段复核失败，本轮未继续查询");
                     }
@@ -468,7 +707,9 @@ final class NativeTaskAutomation {
         }
     }
 
-    boolean isIdle() { return !running; }
+    boolean isIdle() { return runningTrees.isEmpty(); }
+
+    boolean grainIdle() { return !runningTrees.contains(DICE); }
 
     private String currentDate() {
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
