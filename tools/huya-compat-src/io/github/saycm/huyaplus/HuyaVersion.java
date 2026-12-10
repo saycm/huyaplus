@@ -5,7 +5,7 @@ import android.content.pm.PackageManager;
 
 final class HuyaVersion {
     static final String PACKAGE_NAME = "com.duowan.kiwi";
-    static final String SUPPORTED = "13.5.81";
+    static final String SUPPORTED = "13.5.85";
 
     private HuyaVersion() {}
 

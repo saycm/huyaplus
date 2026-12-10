@@ -18,7 +18,7 @@ STUBS = {
 'com/duowan/kiwi/baseimmerse/api/IBaseImmerseComponent.java': '''package com.duowan.kiwi.baseimmerse.api;public interface IBaseImmerseComponent {IImmersePageTreasureBoxModule getImmersePageTreasureBoxModule();}''',
 'com/duowan/kiwi/baseimmerse/api/IImmersePageTreasureBoxModule.java': '''package com.duowan.kiwi.baseimmerse.api;public interface IImmersePageTreasureBoxModule {fixture.Countdown getRewardVideoCountdown();}''',
 'fixture/Countdown.java': '''package fixture;public class Countdown {public Object round="round-private",remaining=8,finished=0;public Object component1(){return round;}public Object component3(){return remaining;}public Object component4(){return finished;}}''',
-'ryxq/bxa.java': '''package ryxq;import com.duowan.kiwi.baseimmerse.api.*;public class bxa {public static final fixture.Countdown countdown=new fixture.Countdown();public static boolean fail;public static Object i(Class<?> type){if(fail)throw new IllegalStateException("private-failure");return (IBaseImmerseComponent)()->(IImmersePageTreasureBoxModule)()->countdown;}}''',
+'ryxq/axa.java': '''package ryxq;import com.duowan.kiwi.baseimmerse.api.*;public class axa {public static final fixture.Countdown countdown=new fixture.Countdown();public static boolean fail;public static Object i(Class<?> type){if(fail)throw new IllegalStateException("private-failure");return (IBaseImmerseComponent)()->(IImmersePageTreasureBoxModule)()->countdown;}}''',
 }
 HARNESS = r'''
 package io.github.saycm.huyaplus;
@@ -38,15 +38,15 @@ public class NativePlaybackTest {
   if(mode.equals("child")){a.manager.list.clear();fixture.Fragment holder=new fixture.Fragment();holder.child.list.add(f);a.manager.list.add(holder);check(p.read().videoId==100&&p.next()&&f.nextCalls==1,"child traversal");return;}
   if(mode.equals("tree-cycle")){a.manager.list.clear();fixture.Fragment holder=new fixture.Fragment();holder.child.list.add(holder);a.manager.list.add(holder);reject(p::read);return;}
   if(mode.equals("deep-tree")){a.manager.list.clear();fixture.Fragment parent=new fixture.Fragment();a.manager.list.add(parent);for(int i=0;i<20;i++){fixture.Fragment child=new fixture.Fragment();parent.child.list.add(child);parent=child;}parent.child.list.add(f);reject(p::read);return;}
-  if(mode.equals("negative-remaining")){ryxq.bxa.countdown.remaining=-1;reject(p::read);return;}
-  if(mode.equals("wrong-countdown-type")){ryxq.bxa.countdown.finished="1";reject(p::read);return;}
-  if(mode.equals("component-failure")){ryxq.bxa.fail=true;reject(p::read);return;}
+  if(mode.equals("negative-remaining")){ryxq.axa.countdown.remaining=-1;reject(p::read);return;}
+  if(mode.equals("wrong-countdown-type")){ryxq.axa.countdown.finished="1";reject(p::read);return;}
+  if(mode.equals("component-failure")){ryxq.axa.fail=true;reject(p::read);return;}
   NativeVideoPlayback.Sample before=p.read();
   check(before.videoId==100&&before.roundKey.equals("round-private")&&before.remaining==8&&before.finished==0,"native observation fields");
   if(mode.equals("next-denied")){f.accepted=false;check(!p.next()&&f.nextCalls==1,"native denial ignored");return;}
   check(p.next()&&f.nextCalls==1,"native next not called once");
   check(p.read().videoId==100,"accepted next fabricated new video id");
-  f.video=101;ryxq.bxa.countdown.remaining=6;
+  f.video=101;ryxq.axa.countdown.remaining=6;
   NativeVideoPlayback.Sample after=p.read();check(after.videoId==101&&after.remaining==6,"actual changed video id not observed");
  }
 }'''

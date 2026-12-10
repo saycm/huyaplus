@@ -99,5 +99,5 @@
     <string name="feature_p2p_overlay">显示 P2P 悬浮窗</string>
     <string name="feature_p2p_overlay_desc">默认关闭，返回虎牙后生效。分别显示虎牙总上行与已适配 P2P 统计，总上行包含普通网络请求；SDK 为 0 不代表没有其他上传。隐藏悬浮窗不改变拦截状态。</string>
     <string name="feature_monitor_upload">停用统计与监控上报（实验）</string>
-    <string name="feature_monitor_upload_desc">默认关闭，修改后重启虎牙生效。适配 13.5.81，停止已适配的虎牙统计、监控批次、广告指标与配置回执。保留已有磁盘缓存，关闭并重启后可能补传。与 P2P 开关独立。</string>
+    <string name="feature_monitor_upload_desc">默认关闭，修改后重启虎牙生效。适配 13.5.85，停止已适配的虎牙统计、监控批次、广告指标与配置回执。保留已有磁盘缓存，关闭并重启后可能补传。与 P2P 开关独立。</string>
 </resources>

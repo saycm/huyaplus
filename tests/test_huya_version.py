@@ -18,7 +18,7 @@ class HuyaVersionTest(unittest.TestCase):
 public class VersionProbe {
  public static void main(String[] args) {
   if ("label".equals(args[0])) {
-   if (!"13.5.81".equals(HuyaVersion.SUPPORTED))
+   if (!"13.5.85".equals(HuyaVersion.SUPPORTED))
     throw new AssertionError("Only the selected host version should be advertised: " + HuyaVersion.SUPPORTED);
    return;
   }
@@ -49,15 +49,15 @@ public class VersionProbe {
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_selected_version_is_supported(self):
-        self.check("13.5.81", "true")
+        self.check("13.5.85", "true")
 
     def test_previous_versions_are_rejected(self):
-        for version in ("13.5.62", "13.5.63"):
+        for version in ("13.5.62", "13.5.63", "13.5.81"):
             with self.subTest(version=version):
                 self.check(version, "false")
 
     def test_unverified_and_missing_versions_are_rejected(self):
-        for version in ("13.5.80", "13.5.82", "99.0.0", "", "<null>"):
+        for version in ("13.5.80", "13.5.86", "99.0.0", "", "<null>"):
             with self.subTest(version=version):
                 self.check(version, "false")
 

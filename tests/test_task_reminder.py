@@ -68,6 +68,14 @@ public class TaskReminderTest {
   if(test.equals("noise")){for(String state:new String[]{"请求已发出","字段校验","声音设置"})emit(r,state);
    check(Toast.shown.isEmpty(),"routine logs spammed reminders");return;}
   if(test.equals("prefs-error")){failPrefs=true;emit(r,"开始");check(Toast.shown.isEmpty(),"unavailable prefs displayed reminder");return;}
+  if(test.equals("queued-prefs-error")){
+   emit(r,"开始");event(r,"骰子任务","送免费虎粮","执行","");
+   failPrefs=true;tick(2000);
+   check(Handler.queue.isEmpty(),"unavailable prefs left a repeating reminder timer");
+   check(Toast.cancelled==1,"unavailable prefs did not cancel current reminder");
+   failPrefs=false;tick(6000);
+   check(Toast.shown.size()==1,"stale reminder replayed after preferences recovered");
+   emit(r,"成功");check(Toast.shown.size()==2,"new reminders did not recover");return;}
   if(test.equals("toast-error")){Toast.fail=true;emit(r,"成功");return;}
   if(test.equals("default")){r=new TaskReminder(new Context(),(key,fallback)->fallback);emit(r,"开始");check(Toast.shown.size()==1,"default reminder disabled");return;}
   if(test.equals("progress")){int n=0;for(String state:new String[]{"启动","运行","等待","复核","计时中","已提交","未确认"}){tick(n*2000);emit(r,state);n++;}
@@ -105,7 +113,7 @@ class TaskReminderTest(unittest.TestCase):
             result=subprocess.run([str(java/'javac.exe'),'-encoding','UTF-8','-d',str(folder),
                 str(source),str(PACKAGE/'GlassSettings.java'),*files],capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode,0,result.stderr)
-            for case in ('normal','default','off','queued-off','noise','duplicate','burst','coalesce','progress','private','counts','background','live-switch','prefs-error','toast-error'):
+            for case in ('normal','default','off','queued-off','noise','duplicate','burst','coalesce','progress','private','counts','background','live-switch','prefs-error','queued-prefs-error','toast-error'):
                 with self.subTest(case=case):
                     result=subprocess.run([str(java/'java.exe'),'-cp',str(folder),'io.github.saycm.huyaplus.TaskReminderTest',case],
                         capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)

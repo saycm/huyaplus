@@ -23,7 +23,7 @@ public class SystemClock {
         sources["ryxq/TestServer.java"] = sources["ryxq/TestServer.java"].replace(
             "int lists,signs", "int lists,signs,roomChecks,grainChecks,grainPreparations").replace(
             "class TestServer {", "class TestServer {public static boolean funded; public static int stock=1;")
-        sources["ryxq/bxa.java"] = sources["ryxq/bxa.java"].replace(
+        sources["ryxq/axa.java"] = sources["ryxq/axa.java"].replace(
             "return (ILoginComponent)", """
   if(type==com.duowan.kiwi.props.api.component.IPropsComponent.class)
    return (com.duowan.kiwi.props.api.component.IPropsComponent)()->id->{
@@ -48,12 +48,12 @@ package com.duowan.HUYA;
 public class GetUserCardPackageReq {
  public UserId tId;public long lPid,lHomeOwnerUid;public int eTempleteType,eSource;
 }"""
-        for name, field in (("b0c", "d"), ("on2", "f")):
+        for name, field in (("a0c", "d"), ("on2", "f")):
             sources[f"ryxq/{name}.java"] = f"""
 package ryxq;
 public class {name} {{
  public static final {name} {field}=new {name}();
- public int a(){{return {0 if name == 'b0c' else 2};}}
+ public int a(){{return {0 if name == 'a0c' else 2};}}
 }}"""
         path = "com/duowan/biz/wup/gamelive/GameLiveWupFunction.java"
         sources[path] = sources[path].replace("public class GameLiveWupFunction {", """
@@ -63,8 +63,8 @@ public class GameLiveWupFunction {
   public final java.util.List<?> vUserCardItemCountLists=TestServer.funded
    ?java.util.Collections.singletonList(new Grain()):java.util.Collections.emptyList();
  }
- public static class z extends cz5 {
-  public z(GetUserCardPackageReq req){if(req.eTempleteType!=0||req.eSource!=2)throw new AssertionError("13.5.81 inventory enum values");}
+ public static class z extends bz5 {
+  public z(GetUserCardPackageReq req){if(req.eTempleteType!=0||req.eSource!=2)throw new AssertionError("13.5.85 inventory enum values");}
   public void execute(){TestServer.grainChecks++;TestServer.reply(this,new Stock());}
  }""")
         sources["com/duowan/kiwi/liveinfo/wupfunction/WupFunction.java"] = """
@@ -76,7 +76,7 @@ public class WupFunction {
   public static class Room extends com.duowan.taf.jce.JceStruct {
    public Notice tNotice=new Notice();
   }
-  public static class getLivingInfo extends cz5 {
+  public static class getLivingInfo extends bz5 {
    public getLivingInfo(long a,long b,long c,long room,String d,String e){}
    public void execute(){TestServer.roomChecks++;TestServer.reply(this,new Room());}
   }
@@ -132,7 +132,7 @@ public class SendGiftService implements ISendGiftService {
   SequenceTest.sendGrain(params.count,callback);
  }
 }"""
-        sources["ryxq/bxa.java"] = sources["ryxq/bxa.java"].replace("return (ILoginComponent)", """
+        sources["ryxq/axa.java"] = sources["ryxq/axa.java"].replace("return (ILoginComponent)", """
   if(type==com.duowan.kiwi.props.api.request.ISendGiftService.class)
    return new com.duowan.kiwi.props.impl.request.SendGiftService();
   return (ILoginComponent)""")
@@ -150,7 +150,7 @@ final class HuyaTaskClient {
  static int grainProgress,grainRewards;
  static NativeTaskRunner.Reply heldDice;
  HuyaTaskClient(ClassLoader loader){}
- long loggedInUid() throws ReflectiveOperationException{return ryxq.bxa.uid;}
+ long loggedInUid() throws ReflectiveOperationException{return ryxq.axa.uid;}
  boolean notificationEnabled(Object context) throws ReflectiveOperationException{return false;}
  void claimDiceVideo(long uid,String action,java.util.function.BooleanSupplier allowed,NativeTaskRunner.ActionReply reply){
   reply.complete(false,"unused");
@@ -255,7 +255,7 @@ public class SequenceTest {
   if(alreadySubmitted||resumeSplit){
    java.text.SimpleDateFormat day=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT);
    day.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
-   String run=ryxq.bxa.uid+"/"+day.format(new java.util.Date());
+   String run=ryxq.axa.uid+"/"+day.format(new java.util.Date());
    ContentResolver.claims.add("gift-send/"+run+"/789");
    if(resumeSplit){
     HuyaTaskClient.grainProgress=1;
@@ -270,7 +270,7 @@ public class SequenceTest {
   engine.onOpen(new Context());
   if(snapshotSwitch){
    for(long uid:new long[]{111,222,111,111,0,111}){
-    ryxq.bxa.uid=uid;
+    ryxq.axa.uid=uid;
     engine.onOpen(new Context());
     Handler.advance(30000);
    }
@@ -324,7 +324,7 @@ public class SequenceTest {
   }
   if(badgeSwitch){
    Handler.advance(5001);
-   ryxq.bxa.uid=222;
+   ryxq.axa.uid=222;
    ryxq.TestServer.drop=false;
    engine.onOpen(new Context());
    if(LocalTaskStore.taskScopes.size()!=2||!LocalTaskStore.taskScopes.get(1).startsWith("222/"))
@@ -349,10 +349,10 @@ public class SequenceTest {
   if("gift-relogin-during-sign".equals(scenario)){
    Handler.advance(5001);
    if(ryxq.TestServer.lists!=1)throw new AssertionError("badge list request did not start");
-   long uid=ryxq.bxa.uid;
-   ryxq.bxa.uid=0;
+   long uid=ryxq.axa.uid;
+   ryxq.axa.uid=0;
    Handler.advance(30000);
-   ryxq.bxa.uid=uid;
+   ryxq.axa.uid=uid;
    ryxq.TestServer.drop=false;
    engine.onOpen(new Context());
    Handler.advance(95000);
@@ -366,10 +366,10 @@ public class SequenceTest {
    HuyaTaskClient.holdDice=true;
    for(int tick=0;tick<900&&HuyaTaskClient.heldDice==null;tick++)Handler.advance(1000);
    if(HuyaTaskClient.heldDice==null)throw new AssertionError("dice check did not start");
-   long uid=ryxq.bxa.uid;
-   ryxq.bxa.uid=0;
+   long uid=ryxq.axa.uid;
+   ryxq.axa.uid=0;
    engine.onOpen(new Context());
-   ryxq.bxa.uid=uid;
+   ryxq.axa.uid=uid;
    Handler.advance(1000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("gift check interrupted the dice request");
    HuyaTaskClient.holdDice=false;
@@ -381,11 +381,11 @@ public class SequenceTest {
   if("gift-relogin".equals(scenario)){
    Handler.advance(40000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("missing initial stock check");
-   long uid=ryxq.bxa.uid;
-   ryxq.bxa.uid=0;
+   long uid=ryxq.axa.uid;
+   ryxq.axa.uid=0;
    Handler.advance(1800000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("stock checked while logged out");
-   ryxq.bxa.uid=uid;
+   ryxq.axa.uid=uid;
    engine.onOpen(new Context());
    Handler.advance(40000);
    if(ryxq.TestServer.grainChecks!=2)throw new AssertionError("gift checks did not resume at login");
@@ -396,7 +396,7 @@ public class SequenceTest {
    Handler.advance(10001);
    if(ryxq.TestServer.grainChecks!=1||ryxq.TestServer.grainPreparations!=0)
     throw new AssertionError("expected gift to be waiting after the stock check");
-   ryxq.bxa.uid=222;
+   ryxq.axa.uid=222;
    Handler.advance(5000);
    if(ryxq.TestServer.grainPreparations!=0)
     throw new AssertionError("old gift reached item preparation after account switch");
@@ -404,7 +404,7 @@ public class SequenceTest {
   }
   if("gift-stale-day".equals(scenario)){
    boolean[] rejected={false};
-   engine.sendDiceGrain(ryxq.bxa.uid,"2000-01-01",new AutomationRules.GrainPart(123,1,1,1),()->true,
+   engine.sendDiceGrain(ryxq.axa.uid,"2000-01-01",new AutomationRules.GrainPart(123,1,1,1),()->true,
     (success,detail)->rejected[0]=!success);
    if(!rejected[0]||ryxq.TestServer.roomChecks!=0)
     throw new AssertionError("expired gift started a new request");

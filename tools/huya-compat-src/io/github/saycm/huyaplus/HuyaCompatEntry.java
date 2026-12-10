@@ -2401,7 +2401,7 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private void hookStartupGuide(ClassLoader classLoader) {
         try {
-            Class<?> type = classLoader.loadClass("ryxq.vzb");
+            Class<?> type = classLoader.loadClass("ryxq.uzb");
             Method setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
             Method shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
             trackedHook(setVisibility).intercept(chain -> chain.proceed(new Object[]{false}));

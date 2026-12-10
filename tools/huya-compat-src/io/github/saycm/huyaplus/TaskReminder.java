@@ -81,7 +81,11 @@ final class TaskReminder {
     }
 
     private boolean enabled() {
-        if (prefs != null && prefs.getBoolean(GlassSettings.KEY_TASK_REMINDER, true)) return true;
+        try {
+            if (prefs != null && prefs.getBoolean(GlassSettings.KEY_TASK_REMINDER, true)) return true;
+        } catch (RuntimeException | LinkageError ignored) {
+            // An unavailable remote preference must also discard queued reminders and their timer.
+        }
         pending.clear();
         main.removeCallbacks(drain);
         if (current != null) { current.cancel(); current = null; }

@@ -81,6 +81,93 @@ public class TrustedBackendTest {
 
 
 class TrustedGameBackendTest(unittest.TestCase):
+    def test_startup_deadline_releases_cancelled_helpers(self):
+        sources = dict(STUBS)
+        sources['io/github/saycm/huyaplus/RootAccess.java'] = sources[
+            'io/github/saycm/huyaplus/RootAccess.java'].replace('return false;', 'return true;')
+        sources['io/github/saycm/huyaplus/StartupDeadlineTest.java'] = r'''package io.github.saycm.huyaplus;
+import android.os.*;import java.io.*;import java.util.concurrent.*;
+public class StartupDeadlineTest {
+ static final String TOKEN="io.github.saycm.huyaplus.game";
+ static final String ROUTE="https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565";
+ static final CountDownLatch launched=new CountDownLatch(1),closed=new CountDownLatch(1),ready=new CountDownLatch(1);
+ static volatile BlockingProcess process;static volatile int failures;static boolean withDisplay,earlyEof;
+ static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
+ public static java.lang.Process launch(){process=new BlockingProcess();launched.countDown();return process;}
+ static class BlockingProcess extends java.lang.Process {
+  final CountDownLatch exited=new CountDownLatch(1);volatile boolean destroyed;
+  final byte[] initial=withDisplay?"HUYA_DISPLAY 17\n".getBytes():new byte[0];int offset;
+  final InputStream output=new InputStream(){
+   public int read()throws IOException{byte[] b=new byte[1];return read(b,0,1)<0?-1:b[0]&255;}
+   public int read(byte[] b,int off,int len)throws IOException{
+    if(offset<initial.length){int n=Math.min(len,initial.length-offset);System.arraycopy(initial,offset,b,off,n);offset+=n;return n;}
+    if(earlyEof)return -1;
+    try{exited.await();return -1;}catch(InterruptedException e){throw new IOException(e);}
+   }};
+  public InputStream getInputStream(){return output;}public InputStream getErrorStream(){return InputStream.nullInputStream();}
+  public OutputStream getOutputStream(){return new ByteArrayOutputStream();}
+  public int waitFor()throws InterruptedException{exited.await();return 0;}
+  public int exitValue(){if(exited.getCount()>0)throw new IllegalThreadStateException();return 0;}
+  public void destroy(){destroyed=true;if(!earlyEof)exited.countDown();}
+ }
+ static class Callback extends Binder {
+  protected boolean onTransact(int c,Parcel d,Parcel r,int f){d.enforceInterface(TOKEN);
+   if(c==1){d.readInt();ready.countDown();}if(c==2)closed.countDown();if(c==3){d.readString();failures++;}return true;}
+ }
+ static Parcel data(IBinder owner){Parcel p=Parcel.obtain();p.writeInterfaceToken(TOKEN);p.writeStrongBinder(owner);return p;}
+ public static void main(String[] args)throws Exception {
+  String test=args[0];withDisplay=test.equals("ready")||test.equals("ready-eof");earlyEof=test.endsWith("eof");TrustedGameService s=new TrustedGameService();IBinder binder=s.onBind(null);Callback owner=new Callback();
+  try {
+   Parcel request=data(owner);request.writeInt(360);request.writeInt(640);request.writeInt(240);request.writeString(ROUTE);
+   binder.transact(1,request,Parcel.obtain(),0);check(launched.await(2,TimeUnit.SECONDS),"helper did not launch");
+   if(withDisplay){
+    check(ready.await(2,TimeUnit.SECONDS),"display was not reported");Thread.sleep(400);
+    check(!process.destroyed&&closed.getCount()==1,"deadline killed an active display");return;
+   }
+   if(test.equals("cancel"))binder.transact(3,data(owner),Parcel.obtain(),0);
+   if(test.equals("destroy"))s.onDestroy();
+   if(test.equals("timeout-eof")){
+    long deadline=System.currentTimeMillis()+2000;while(!process.destroyed&&System.currentTimeMillis()<deadline)Thread.sleep(5);
+    check(process.destroyed,"stdout EOF cancelled the deadline while startup helper remained alive");
+    check(closed.getCount()==1,"destroy request falsely confirmed helper exit");
+    java.lang.reflect.Field session=TrustedGameService.class.getDeclaredField("session");session.setAccessible(true);
+    check(session.get(s)!=null,"live helper released the service session");process.exited.countDown();
+   }
+   check(closed.await(2,TimeUnit.SECONDS),"cancelled startup helper never released its session");
+   check(process.destroyed,"pending helper was not destroyed at startup deadline");
+   check(failures==(test.startsWith("timeout")?1:0),"cancellation reported a root failure");
+   java.lang.reflect.Field session=TrustedGameService.class.getDeclaredField("session");session.setAccessible(true);
+   check(session.get(s)==null,"closed callback left the service busy");
+  } finally {s.onDestroy();if(process!=null){process.destroy();process.exited.countDown();}}
+ }
+}'''
+        # Substitute only the OS process boundary and shorten the production deadline.
+        # The real service's start/stop/read/wait/cleanup paths still execute unchanged.
+        service = (APP / 'TrustedGameService.java').read_text(encoding='utf8')
+        self.assertIn('process = helperProcess(command).start();', service)
+        self.assertIn('Thread.sleep(20_000);', service)
+        sources['io/github/saycm/huyaplus/TrustedGameService.java'] = service.replace(
+            'process = helperProcess(command).start();', 'process = StartupDeadlineTest.launch();').replace(
+            'Thread.sleep(20_000);', 'Thread.sleep(200);')
+        with tempfile.TemporaryDirectory(prefix='huya-startup-') as folder:
+            root = Path(folder)
+            for name, content in sources.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding='utf8')
+            jdk = Path(os.environ['JAVA_HOME']) / 'bin'
+            result = subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '-d', str(root),
+                *(str(root / name) for name in sources),
+                *(str(APP / name) for name in ('NativeGameRoute.java', 'NativeVideoRoute.java', 'GameStartResult.java'))],
+                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for case in ('timeout', 'cancel', 'destroy', 'ready', 'timeout-eof', 'ready-eof'):
+                with self.subTest(case=case):
+                    result = subprocess.run([str(jdk / 'java.exe'), '-cp', str(root),
+                        'io.github.saycm.huyaplus.StartupDeadlineTest', case], capture_output=True, text=True,
+                        timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_helper_stdin_protocol_and_process_exit(self):
         self._assert_helper_stdin_protocol()
 
