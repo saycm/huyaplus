@@ -175,8 +175,8 @@ public class bq4 {public static int originals;
  public void onError(com.huya.mtp.data.exception.DataException error,boolean cache){originals++;}
 }
 ''',
-    "ryxq/cz5.java": '''package ryxq;
-public class cz5 extends bq4 {
+    "ryxq/bz5.java": '''package ryxq;
+public class bz5 extends bq4 {
  public void onResponse(com.duowan.taf.jce.JceStruct response,boolean cache){originals++;}
 }
 ''',
@@ -186,9 +186,9 @@ public interface ILoginModule {boolean isLogin();long getUid();}
     "com/duowan/kiwi/base/login/api/ILoginComponent.java": '''package com.duowan.kiwi.base.login.api;
 public interface ILoginComponent {ILoginModule getLoginModule();}
 ''',
-    "ryxq/bxa.java": '''package ryxq;
+    "ryxq/axa.java": '''package ryxq;
 import com.duowan.kiwi.base.login.api.*;
-public class bxa {
+public class axa {
  public static long uid=111;
  public static Object i(Class<?> type){
   return (ILoginComponent)()->new ILoginModule(){
@@ -211,7 +211,7 @@ public class BadgeInfoListRsp extends com.duowan.taf.jce.JceStruct {
  public long lUid;public List<Badge> vBadgeInfo=new ArrayList<>();
  public static class Channel {public long lUid;public Channel(long uid){lUid=uid;}}
  public static class Badge {public long lUid;public Channel tChannelInfo;
-  public Badge(long uid){lUid=ryxq.bxa.uid;tChannelInfo=new Channel(uid);}}
+  public Badge(long uid){lUid=ryxq.axa.uid;tChannelInfo=new Channel(uid);}}
 }
 ''',
     "com/duowan/HUYA/FansSignReq.java": '''package com.duowan.HUYA;
@@ -230,11 +230,11 @@ public class BadgeWupFunction {
   public Sign tSign=new Sign();
   public static class Sign {public long lSignInFlag;public int iPos=1;}
  }
- public static class GetFansSign extends cz5 {
+ public static class GetFansSign extends bz5 {
   final GetFansSignReq req;public GetFansSign(GetFansSignReq req){this.req=req;}
   public void execute(){
    Status response=new Status();
-   if(TestServer.signed.contains(bxa.uid+"/"+req.lPid))response.tSign.lSignInFlag=1;
+   if(TestServer.signed.contains(axa.uid+"/"+req.lPid))response.tSign.lSignInFlag=1;
    TestServer.reply(this,response);
   }
  }
@@ -248,7 +248,7 @@ public class TestServer {
  public static boolean grainAvailable,dropGrainReceipt,wrongGrainOwner;
  public static boolean rejectSign,dropSignReceipt,malformedSignReceipt;
  public static final java.util.Set<String> signed=new java.util.HashSet<>();
- public static void reply(cz5 request,com.duowan.taf.jce.JceStruct response){
+ public static void reply(bz5 request,com.duowan.taf.jce.JceStruct response){
   if(drop)return;
   try{XposedModule.call(request,"onResponse",new Class<?>[]{com.duowan.taf.jce.JceStruct.class,boolean.class},response,false);}
   catch(Throwable failure){throw new AssertionError(failure);}
@@ -258,7 +258,7 @@ public class TestServer {
     "com/duowan/biz/wup/gamelive/GameLiveWupFunction.java": '''package com.duowan.biz.wup.gamelive;
 import com.duowan.HUYA.*;import ryxq.*;
 public class GameLiveWupFunction {
- public static class j0 extends cz5 {
+ public static class j0 extends bz5 {
   final BadgeInfoListReq req;public j0(BadgeInfoListReq req){this.req=req;}
   public void execute(){
    TestServer.lists++;BadgeInfoListRsp rsp=new BadgeInfoListRsp();rsp.lUid=req.lToUid;
@@ -273,12 +273,12 @@ public class GameLiveWupFunction {
     "com/duowan/kiwi/inputbar/impl/wup/InputBarWupFunction.java": '''package com.duowan.kiwi.inputbar.impl.wup;
 import com.duowan.HUYA.*;import ryxq.*;
 public class InputBarWupFunction {
- public static class SetFansSign extends cz5 {
+ public static class SetFansSign extends bz5 {
   final FansSignReq req;public SetFansSign(FansSignReq req){this.req=req;}
   public void execute(){TestServer.signs++;FansSignRsp rsp=new FansSignRsp();
    rsp.iCode=TestServer.rejectSign&&req.lPid==22?7:0;
    if(TestServer.malformedSignReceipt&&req.lPid==11){rsp.iCode=7;rsp.sMsg=null;}
-   if(rsp.iCode==0&&(!TestServer.staleSignStatus||req.lPid!=11))TestServer.signed.add(bxa.uid+"/"+req.lPid);
+   if(rsp.iCode==0&&(!TestServer.staleSignStatus||req.lPid!=11))TestServer.signed.add(axa.uid+"/"+req.lPid);
    if(!TestServer.dropSignReceipt||req.lPid!=11)TestServer.reply(this,rsp);}
  }
 }
@@ -287,7 +287,7 @@ public class InputBarWupFunction {
 import ryxq.TestServer;
 final class HuyaTaskClient {
  HuyaTaskClient(ClassLoader loader){}
- long loggedInUid() throws ReflectiveOperationException{return ryxq.bxa.uid;}
+ long loggedInUid() throws ReflectiveOperationException{return ryxq.axa.uid;}
  boolean notificationEnabled(Object context)throws ReflectiveOperationException{return false;}
  void claimDiceVideo(long account,String action,java.util.function.BooleanSupplier enabled,
     NativeTaskRunner.ActionReply reply,long interval,java.util.function.Consumer<Runnable> afterReply){
@@ -299,7 +299,7 @@ final class HuyaTaskClient {
    return;
   }
   long presenter=body.number(1);
-  if(!"wupui".equals(servant)||body.number(2)!=3||account!=ryxq.bxa.uid)
+  if(!"wupui".equals(servant)||body.number(2)!=3||account!=ryxq.axa.uid)
    throw new AssertionError("wrong fans request");
   if("queryFansGroupTaskInfo".equals(function)){
    int state=TestServer.grainAvailable&&presenter==11?3:4;
@@ -335,7 +335,7 @@ public class DailyEngineTest {
   if("sync-storm".equals(args[0])||"sync-during".equals(args[0]))ContentResolver.delaySync=true;
   if("module-stopped".equals(args[0])||"sync-resume".equals(args[0]))ContentResolver.blocked=true;
   if("sync-null".equals(args[0]))ContentResolver.nullImport=true;
-  if("logout".equals(args[0]))bxa.uid=0;
+  if("logout".equals(args[0]))axa.uid=0;
   if("timeout".equals(args[0]))TestServer.drop=true;
   if("malformed-badge".equals(args[0]))TestServer.malformedBadge=true;
   if("stale-sign-status".equals(args[0])){
@@ -352,7 +352,7 @@ public class DailyEngineTest {
   if("legacy-claim".equals(args[0])){
    java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.ROOT);
    date.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
-   ContentResolver.claims.add("sign/"+bxa.uid+"/"+date.format(new java.util.Date()));
+   ContentResolver.claims.add("sign/"+axa.uid+"/"+date.format(new java.util.Date()));
   }
   SharedPreferences prefs=(SharedPreferences)Proxy.newProxyInstance(DailyEngineTest.class.getClassLoader(),
    new Class<?>[]{SharedPreferences.class},(proxy,method,values)->{
@@ -373,12 +373,12 @@ public class DailyEngineTest {
    NativeTaskAutomation tasks=new NativeTaskAutomation(module,prefs,loader,new LocalTaskStore(context),engine);
    tasks.onActivity(context);VideoCoinAutomation.hold=true;
    if(args[0].equals("manual-video-logout")){
-    bxa.uid=0;tasks.startVideoTest();
+    axa.uid=0;tasks.startVideoTest();
     if(VideoCoinAutomation.starts!=0||!tasks.isIdle())throw new AssertionError("logged out manual task started");return;
    }
    tasks.startVideoTest();tasks.startVideoTest();
    if(VideoCoinAutomation.starts!=1||!VideoCoinAutomation.manual||tasks.isIdle()||!tasks.videoTestRunning())throw new AssertionError("manual start missing or duplicated");
-   tasks.onReady(bxa.uid);
+   tasks.onReady(axa.uid);
    if(VideoCoinAutomation.starts!=1||TestServer.lists!=0||TestServer.signs!=0)throw new AssertionError("test button dispatched unrelated tasks");
    tasks.invalidateTaskLists();
    if(!tasks.isIdle()||tasks.videoTestRunning()||VideoCoinAutomation.cancels!=1)throw new AssertionError("manual task did not release media ownership");
@@ -388,7 +388,7 @@ public class DailyEngineTest {
   if("pending-account-after-badges".equals(args[0])){
    TestServer.drop=true;
    engine.onOpen(context);Handler.advance(1000);
-   bxa.uid=222;TestServer.drop=false;
+   axa.uid=222;TestServer.drop=false;
    engine.onOpen(context);Handler.advance(90000);
    Field pending=DailyAutomation.class.getDeclaredField("pendingLogin");pending.setAccessible(true);
    if(TestServer.lists!=2||TestServer.signs!=2||pending.getLong(engine)!=0)
@@ -506,7 +506,7 @@ public class DailyEngineTest {
     Field busy=DailyAutomation.class.getDeclaredField("giftActive");busy.setAccessible(true);busy.setBoolean(engine,true);
    }
    int[] calls={0};boolean[] accepted={false};
-   engine.sendDiceGrain(bxa.uid,"2099-01-01",new AutomationRules.GrainPart(55,1,1,1),
+   engine.sendDiceGrain(axa.uid,"2099-01-01",new AutomationRules.GrainPart(55,1,1,1),
     ()->!args[0].equals("dice-off"),(ok,detail)->{calls[0]++;accepted[0]=ok;});
    Handler.advance(100000);
    if(calls[0]!=1||accepted[0])throw new AssertionError("disabled/busy/unavailable gift incorrectly completed");
@@ -573,10 +573,10 @@ public class DailyEngineTest {
    new DailyAutomation(module,prefs,DailyEngineTest.class.getClassLoader()).onOpen(context);
    Handler.advance(40000);
    if(TestServer.lists!=lists||TestServer.signs!=signs)throw new AssertionError("duplicate daily run");
-   XposedModule.call(new cz5(),"onResponse",new Class<?>[]{com.duowan.taf.jce.JceStruct.class,boolean.class},
+   XposedModule.call(new bz5(),"onResponse",new Class<?>[]{com.duowan.taf.jce.JceStruct.class,boolean.class},
      new com.duowan.HUYA.FansSignRsp(),false);
    if(bq4.originals!=1)throw new AssertionError("unrelated callback changed");
-   bxa.uid=222;engine.onOpen(context);Handler.advance(90000);
+   axa.uid=222;engine.onOpen(context);Handler.advance(90000);
    if(TestServer.lists!=2||TestServer.signs!=4)throw new AssertionError("account not isolated");
   }else if("timeout".equals(args[0])){
    if(lists!=1||signs!=0||!has("结果未确认"))throw new AssertionError("timeout marked complete");

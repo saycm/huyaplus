@@ -176,7 +176,7 @@ final class BackgroundVideoPolicy {
             Class<?> videoActivity = loader.loadClass(VIDEO);
             videoActivity.getDeclaredMethod("onCreate", android.os.Bundle.class);
             List<Method> liveMute = new ArrayList<>();
-            for (Method method : loader.loadClass("ryxq.dg6").getDeclaredMethods())
+            for (Method method : loader.loadClass("ryxq.cg6").getDeclaredMethods())
                 if (method.getName().equals("setMute") && method.getReturnType() == void.class
                         && method.getParameterCount() > 0 && method.getParameterTypes()[0] == boolean.class)
                     liveMute.add(method);

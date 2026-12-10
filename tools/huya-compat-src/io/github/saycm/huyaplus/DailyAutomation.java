@@ -382,7 +382,7 @@ final class DailyAutomation {
         if (callbacksInstalled) return;
         Class<?> response = loader.loadClass("com.duowan.taf.jce.JceStruct");
         Class<?> error = loader.loadClass("com.huya.mtp.data.exception.DataException");
-        Method success = loader.loadClass("ryxq.cz5").getDeclaredMethod("onResponse", response, boolean.class);
+        Method success = loader.loadClass("ryxq.bz5").getDeclaredMethod("onResponse", response, boolean.class);
         Method failedMethod = loader.loadClass("ryxq.bq4").getDeclaredMethod("onError", error, boolean.class);
         module.hook(success).intercept(chain -> {
             Pending pending = requests.get(chain.getThisObject());
@@ -878,7 +878,7 @@ final class DailyAutomation {
         body.getClass().getField("lPid").setLong(body, presenter);
         body.getClass().getField("lHomeOwnerUid").setLong(body, presenter);
         body.getClass().getField("eTempleteType").setInt(body,
-                cardPackageOption("ryxq.b0c", "d"));
+                cardPackageOption("ryxq.a0c", "d"));
         body.getClass().getField("eSource").setInt(body,
                 cardPackageOption("ryxq.on2", "f"));
         String target = "直播间 " + room;

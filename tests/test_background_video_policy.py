@@ -49,7 +49,7 @@ public class ImmerseMediaManager {
 STUBS['com/duowan/kiwi/videoplayer/kiwiplayer/KiwiVideoPlayerProxy.java']=STUBS['com/duowan/kiwi/videoplayer/kiwiplayer/KiwiVideoPlayerProxy.java'].replace('public android.view.View container;', 'public android.view.View container;public Object K;')
 STUBS['com/duowan/kiwi/videoplayer/kiwiplayer/KiwiVideoPlayerProxy.java']=STUBS['com/duowan/kiwi/videoplayer/kiwiplayer/KiwiVideoPlayerProxy.java'].replace('public Object K;', 'public Object K;public int focusRequests;public void t(){focusRequests++;}')
 STUBS['android/os/Bundle.java'] = 'package android.os;public class Bundle {}'
-STUBS['ryxq/dg6.java'] = """package ryxq;public class dg6 {
+STUBS['ryxq/cg6.java'] = """package ryxq;public class cg6 {
  public static boolean muted;public static int changes;
  public void setMute(boolean value){muted=value;changes++;}
  public void setMute(boolean value,boolean reason){setMute(value);}
@@ -58,11 +58,11 @@ STUBS['com/duowan/kiwi/immersepage/impl/ImmersePageActivity.java'] = """package 
 public class ImmersePageActivity extends android.app.Activity {
  public int created,destroyed;public boolean throwOnCreate;
  public void onCreate(android.os.Bundle state)throws Throwable {
-  created++;io.github.saycm.huyaplus.PolicyTest.invoke(ryxq.dg6.class.getMethod("setMute",boolean.class),new ryxq.dg6(),true);
+  created++;io.github.saycm.huyaplus.PolicyTest.invoke(ryxq.cg6.class.getMethod("setMute",boolean.class),new ryxq.cg6(),true);
   if(throwOnCreate)throw new IllegalStateException("lifecycle failure");
  }
  public void onDestroy()throws Throwable {
-  destroyed++;io.github.saycm.huyaplus.PolicyTest.invoke(ryxq.dg6.class.getMethod("setMute",boolean.class,boolean.class),new ryxq.dg6(),false,false);
+  destroyed++;io.github.saycm.huyaplus.PolicyTest.invoke(ryxq.cg6.class.getMethod("setMute",boolean.class,boolean.class),new ryxq.cg6(),false,false);
  }
 }"""
 

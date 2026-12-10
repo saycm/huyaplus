@@ -19,23 +19,23 @@ public class LiveIsolationTest extends PolicyTest {
    if(mode.equals("lifecycle-main"))activity.displayId=0;
    if(mode.equals("lifecycle-other"))activity.displayId=8;
    boolean isolated=activity.displayId==7;
-   if(mode.equals("lifecycle-user-muted"))ryxq.dg6.muted=true;
-   boolean original=ryxq.dg6.muted;
+   if(mode.equals("lifecycle-user-muted"))ryxq.cg6.muted=true;
+   boolean original=ryxq.cg6.muted;
    activity.throwOnCreate=mode.equals("lifecycle-throws");
    try{invoke(activity.getClass().getMethod("onCreate",android.os.Bundle.class),activity,new android.os.Bundle());}
    catch(Throwable failure){check(activity.throwOnCreate,"unexpected lifecycle failure");}
    check(activity.created==1,"private lifecycle body was blocked");
-   check(ryxq.dg6.muted==(isolated?original:true),"private VOD onCreate muted the live controller");
+   check(ryxq.cg6.muted==(isolated?original:true),"private VOD onCreate muted the live controller");
    if(mode.equals("lifecycle-released")){
     BackgroundVideoPolicy.disarm(7);
-    invoke(ryxq.dg6.class.getMethod("setMute",boolean.class),new ryxq.dg6(),true);
-    int before=ryxq.dg6.changes;
+    invoke(ryxq.cg6.class.getMethod("setMute",boolean.class),new ryxq.cg6(),true);
+    int before=ryxq.cg6.changes;
     invoke(activity.getClass().getMethod("onDestroy"),activity);
-    check(activity.destroyed==1&&ryxq.dg6.muted&&ryxq.dg6.changes==before,"late private destroy overwrote user mute after display release");return;
+    check(activity.destroyed==1&&ryxq.cg6.muted&&ryxq.cg6.changes==before,"late private destroy overwrote user mute after display release");return;
    }
-   invoke(ryxq.dg6.class.getMethod("setMute",boolean.class),new ryxq.dg6(),false);
-   invoke(ryxq.dg6.class.getMethod("setMute",boolean.class),new ryxq.dg6(),true);
-   check(ryxq.dg6.muted,"foreground mute or lifecycle scope cleanup broken");return;
+   invoke(ryxq.cg6.class.getMethod("setMute",boolean.class),new ryxq.cg6(),false);
+   invoke(ryxq.cg6.class.getMethod("setMute",boolean.class),new ryxq.cg6(),true);
+   check(ryxq.cg6.muted,"foreground mute or lifecycle scope cleanup broken");return;
   }
   if(mode.startsWith("media-")){
    android.app.Activity host=activity;

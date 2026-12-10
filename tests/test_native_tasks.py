@@ -368,9 +368,9 @@ public class HyLotteryAdAwardManager {
 public interface ILoginModule {boolean isLogin();long getUid();}''',
             "com/duowan/kiwi/base/login/api/ILoginComponent.java": '''package com.duowan.kiwi.base.login.api;
 public interface ILoginComponent {ILoginModule getLoginModule();}''',
-            "ryxq/bxa.java": '''package ryxq;
+            "ryxq/axa.java": '''package ryxq;
 import com.duowan.kiwi.base.login.api.*;
-public class bxa {public static long uid=12;
+public class axa {public static long uid=12;
  public static Object i(Class<?> type){
   return (ILoginComponent)()->new ILoginModule(){
    public boolean isLogin(){return uid>0;}public long getUid(){return uid;}};}}''',
@@ -401,7 +401,7 @@ public class g05 {
   if("error".equals(mode)){callback.a(new b05());return;}
   if("malformed".equals(mode)){callback.onResponse(new byte[]{1});return;}
   byte[] response=NativeTransportTest.response();
-  if("video-account".equals(mode))bxa.uid=13;
+  if("video-account".equals(mode))axa.uid=13;
   callback.onResponse(response);callback.onResponse(response);}
 }''',
             "io/github/saycm/huyaplus/NativeTransportTest.java": '''package io.github.saycm.huyaplus;
@@ -439,7 +439,7 @@ public class NativeTransportTest {
  }
  public static void main(String[] args){
   ryxq.g05.mode=args[0];
-  if("logout".equals(args[0]))ryxq.bxa.uid=0;
+  if("logout".equals(args[0]))ryxq.axa.uid=0;
   if("changed".equals(args[0]))com.duowan.biz.wup.WupHelper.identity.lUid=13;
   if(args[0].startsWith("video-")){
    servant="wupui";endpoint="getCommAdPannel";field=1;value=19;

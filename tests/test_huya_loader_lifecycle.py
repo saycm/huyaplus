@@ -73,7 +73,7 @@ public class Activity extends android.content.Context {
     "android/content/pm/PackageManager.java": """
 package android.content.pm;
 public class PackageManager {
- public static String huyaVersion="13.5.81";
+ public static String huyaVersion="13.5.85";
  public static class NameNotFoundException extends Exception {}
  public PackageInfo getPackageInfo(String name,int flags)throws NameNotFoundException{
   if(!"com.duowan.kiwi".equals(name)||huyaVersion==null)throw new NameNotFoundException();
@@ -325,7 +325,7 @@ public class LoaderLifecycleTest {
     return super.loadClass(name);
    }
    requests.add(name);
-   if("ryxq.vzb".equals(name))return super.loadClass(name);
+   if("ryxq.uzb".equals(name))return super.loadClass(name);
    throw new ClassNotFoundException(name);
   }
  }
@@ -360,7 +360,7 @@ public class LoaderLifecycleTest {
     throw new AssertionError(ignored);
    }
    try {
-    ryxq.vzb guide=new ryxq.vzb();
+    ryxq.uzb guide=new ryxq.uzb();
     XposedModule.call(guide,"shouldShowGuideDialog",new Class<?>[]{boolean.class},true);
     if(guide.showGuide)throw new AssertionError("startup guide flag remained enabled");
     if(!Boolean.FALSE.equals(XposedModule.call(guide,"shouldShowGuideDialog",new Class<?>[]{})))
@@ -411,7 +411,7 @@ public final class RootGateTest {
  public static void main(String[] args) throws Throwable {
   XposedModule.rootStatus=args[0];
   if(args.length>1)android.content.pm.PackageManager.huyaVersion="missing".equals(args[1])?null:args[1];
-  boolean supported=args.length==1||"13.5.81".equals(args[1]);
+  boolean supported=args.length==1||"13.5.85".equals(args[1]);
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -433,9 +433,9 @@ public final class LoaderActivity extends android.app.Activity {
  public LoaderActivity(){}
 }
 """,
-    "ryxq/vzb.java": """
+    "ryxq/uzb.java": """
 package ryxq;
-public class vzb {
+public class uzb {
  public boolean showGuide=true;
  public int locks;
  public void shouldShowGuideDialog(boolean value){showGuide=value;}
@@ -631,7 +631,7 @@ public class DefaultQualityHookTest {
      case "com.duowan.kiwi.player.ILivePlayerComponent" -> PlayerComponent.class;
      case "com.duowan.kiwi.player.ILivePlayerModule" -> PlayerModule.class;
      case "com.duowan.kiwi.player.ILivePlayer" -> Player.class;
-     case "ryxq.bxa" -> ComponentRegistry.class;
+     case "ryxq.axa" -> ComponentRegistry.class;
      default -> super.loadClass(name);
     };
    }
@@ -1033,13 +1033,13 @@ public class SecondaryGameLifecycleTest {
                     str(JDK / "bin" / ("java" + EXE)),
                     "-cp",
                     os.pathsep.join([str(root / "classes"), str(android)]),
-                    "LoaderLifecycleTest", "13.5.81",
+                    "LoaderLifecycleTest", "13.5.85",
                 ],
                 capture_output=True,
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            root_cases = [(status, version) for version in ("13.5.81",)
+            root_cases = [(status, version) for version in ("13.5.85",)
                           for status in ("granted", "denied", "missing", "unavailable")]
             root_cases += [("granted", version)
                            for version in ("13.5.44", "13.5.61", "13.5.62", "13.5.63",
@@ -1083,7 +1083,7 @@ public class SecondaryGameLifecycleTest {
             quality_cases = [(case,) for case in (
                 "retry", "switch-error", "enabled-and-fallback", "manual-no-op", "bounded", "stale", "manual", "follow",
                 "notice", "notice-original", "swipe-ready")]
-            quality_cases += [("retry", "13.5.81")]
+            quality_cases += [("retry", "13.5.85")]
             for case in quality_cases:
                 with self.subTest(quality=case):
                     result = subprocess.run(

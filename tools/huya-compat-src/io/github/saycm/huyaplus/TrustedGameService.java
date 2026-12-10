@@ -135,6 +135,7 @@ public class TrustedGameService extends Service {
 
         void run() {
             java.lang.Process process = null;
+            Thread startup = null;
             try {
                 if (!RootAccess.verify(TrustedGameService.this)) {
                     fail(GameStartResult.ROOT_UNAVAILABLE);
@@ -151,13 +152,15 @@ public class TrustedGameService extends Service {
                     input = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
                     if (stopped) { write("STOP"); input.close(); }
                 }
-                Thread startup = new Thread(() -> {
+                startup = new Thread(() -> {
                     try {
                         Thread.sleep(20_000);
+                        boolean cancelled;
                         synchronized (Session.this) {
-                            if (displayReady || stopped) return;
+                            if (displayReady) return;
+                            cancelled = stopped;
                         }
-                        fail(GameStartResult.ROOT_UNAVAILABLE);
+                        if (!cancelled) fail(GameStartResult.ROOT_UNAVAILABLE);
                         stop();
                         // Before a display exists, a blocked/ungranted su must not remain pending.
                         running.destroy();
@@ -184,7 +187,7 @@ public class TrustedGameService extends Service {
                             catch (IllegalArgumentException ignored) { fail(GameStartResult.START_FAILED); }
                         }
                     }
-                } finally { startup.interrupt(); }
+                }
                 process.waitFor();
                 boolean missing;
                 synchronized (this) { missing = !displayReady && !stopped && !failed; }
@@ -205,6 +208,7 @@ public class TrustedGameService extends Service {
                     }
                     if (interrupted) Thread.currentThread().interrupt();
                 }
+                if (startup != null) startup.interrupt();
                 owner.unlinkToDeath(this, 0);
                 synchronized (TrustedGameService.this) {
                     if (session == this) session = null;
