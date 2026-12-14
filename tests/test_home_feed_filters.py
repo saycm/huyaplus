@@ -248,7 +248,7 @@ public class HomeFeedFiltersTest {
 class HomeFeedFiltersTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.TemporaryDirectory(prefix="home-feed-")
+        cls.folder = tempfile.TemporaryDirectory(prefix="home-feed-", ignore_cleanup_errors=True)
         cls.addClassCleanup(cls.folder.cleanup)
         work = Path(cls.folder.name)
         paths = []

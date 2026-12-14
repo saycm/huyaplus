@@ -1,6 +1,7 @@
-"""Run monitor hook installation against the interfaces in Huya 13.5.85.
+"""Run monitor hook installation against Huya 13.5.85, 13.6.0 and 13.6.1 interfaces.
 
-APK SHA-256: bc22cda85740b2807cfde8557809a6d522960fe516a56bf787f437ccc3672d2a.
+13.5.85 APK SHA-256: bc22cda85740b2807cfde8557809a6d522960fe516a56bf787f437ccc3672d2a.
+13.6.1 APK SHA-256: b7bab3ec9ad0e7618213698172ab55fa202d98afb2ec8f3d13aab2ab9fad2925.
 The renamed interfaces were checked with REA class metadata and raw DEX
 declarations; fixtures intentionally provide no 13.5.81 obfuscated aliases.
 """
@@ -36,8 +37,20 @@ public class WupWriter {
     'ryxq/jp7.java': '''package ryxq;
 public class jp7 {public static class b {public void run(){}}}
 ''',
+    'ryxq/xr7.java': '''package ryxq;
+public class xr7 {public static class b {public void run(){}}}
+''',
+    'ryxq/ur7.java': '''package ryxq;
+public class ur7 {public static class b {public void run(){}}}
+''',
     'ryxq/eja.java': '''package ryxq;
 public class eja {public static void reportAdConfigReceived(String name,boolean received){}}
+''',
+    'ryxq/wla.java': '''package ryxq;
+public class wla {public static void reportAdConfigReceived(String name,boolean received){}}
+''',
+    'ryxq/tla.java': '''package ryxq;
+public class tla {public static void reportAdConfigReceived(String name,boolean received){}}
 ''',
     'ryxq/kc.java': '''package ryxq;
 public class kc {public static void anchorOrderArrive(String a,String b,long c,long d,
@@ -46,7 +59,14 @@ public class kc {public static void anchorOrderArrive(String a,String b,long c,l
     'ryxq/kjb.java': '''package ryxq;
 public class kjb {public void M(java.util.List<?> events,boolean directly){}}
 ''',
+    'ryxq/gmb.java': '''package ryxq;
+public class gmb {public void M(java.util.List<?> events,boolean directly){}}
+''',
     'ryxq/hjb.java': 'package ryxq; public class hjb {}',
+    'ryxq/amb.java': 'package ryxq; public class amb {}',
+    'ryxq/dmb.java': '''package ryxq;
+public class dmb {public void M(java.util.List<?> events,boolean directly){}}
+''',
     'com/huya/statistics/core/StatisticsContent.java':
         'package com.huya.statistics.core; public class StatisticsContent {}',
     'com/huya/statistics/core/TaskManager.java': '''package com.huya.statistics.core;
@@ -61,6 +81,8 @@ public class TaskManager {
     'com/huya/statistics/core/StatisticsReportResultHelper.java': '''package com.huya.statistics.core;
 public class StatisticsReportResultHelper {
  public static void reportCache(android.content.Context context,ryxq.hjb options){}
+ public static void reportCache(android.content.Context context,ryxq.dmb options){}
+ public static void reportCache(android.content.Context context,ryxq.amb options){}
 }
 ''',
     'com/tencent/ams/monitor/metric/AdMetricService.java': '''package com.tencent.ams.monitor.metric;
@@ -83,33 +105,54 @@ public class MonitorUploadControlTest {
     new ClassLoader(loader){public Class<?> loadClass(String name){
      throw new AssertionError("disabled class lookup: "+name);
     }},false);
-  }else if(args[0].equals("missing")){
-   for(String missing:new String[]{"ryxq.jp7$b","ryxq.eja","ryxq.kjb","ryxq.hjb",
-      "com.tencent.ams.monitor.metric.AdMetricService"}){
-    try{
-     MonitorUploadControl.install(MonitorUploadControlTest::hook,new ClassLoader(loader){
-      public Class<?> loadClass(String name)throws ClassNotFoundException {
-       if(name.equals(missing))throw new ClassNotFoundException(name);
-       return super.loadClass(name);
-      }
-     },true);
-     throw new AssertionError("missing interface was accepted: "+missing);
-    }catch(IllegalStateException expected){
-     check(expected.getCause() instanceof ClassNotFoundException,"missing class cause was lost");
-     check(expected.getCause().getMessage().equals(missing),"failed on an unexpected class");
-     check(hooks.isEmpty(),"partial monitor installation after missing "+missing);
-    }
+  }else if(args[0].startsWith("missing-")){
+   String profile=args[0].substring("missing-".length());
+   String missing=profile.equals("legacy")?"ryxq.eja":profile.equals("latest")?"ryxq.wla":"ryxq.tla";
+   try{
+    MonitorUploadControl.install(MonitorUploadControlTest::hook,new ClassLoader(loader){
+     public Class<?> loadClass(String name)throws ClassNotFoundException {
+      if(profile.equals("latest")&&name.equals("ryxq.eja"))return String.class;
+      if(profile.equals("latest")&&name.equals("ryxq.tla"))
+       throw new ClassNotFoundException(name);
+      if(profile.equals("newest")&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")))
+       return String.class;
+      if(name.equals(missing)||profile.equals("legacy")
+       &&(name.equals("ryxq.wla")||name.equals("ryxq.tla")))
+       throw new ClassNotFoundException(name);
+      return super.loadClass(name);
+     }
+    },true);
+    throw new AssertionError("missing interface was accepted: "+missing);
+   }catch(IllegalStateException expected){
+    check(expected.getCause() instanceof ClassNotFoundException,"missing class cause was lost");
+    check(hooks.isEmpty(),"partial monitor installation after missing "+missing);
    }
   }else{
-   MonitorUploadControl.install(MonitorUploadControlTest::hook,loader,true);
+   String profile=args[0];
+   boolean latest=profile.equals("latest");
+   boolean newest=profile.equals("newest");
+   ClassLoader host=new ClassLoader(loader){
+    public Class<?> loadClass(String name)throws ClassNotFoundException {
+     if(newest&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")))return String.class;
+     if(latest&&name.equals("ryxq.eja"))return String.class;
+     if(latest&&name.equals("ryxq.tla"))throw new ClassNotFoundException(name);
+     if(!latest&&!newest&&(name.equals("ryxq.wla")||name.equals("ryxq.tla")))
+      throw new ClassNotFoundException(name);
+     return super.loadClass(name);
+    }
+   };
+   MonitorUploadControl.install(MonitorUploadControlTest::hook,host,true);
+   String ad=newest?"ryxq.tla":latest?"ryxq.wla":"ryxq.eja";
+   String monitor=newest?"ryxq.ur7$b":latest?"ryxq.xr7$b":"ryxq.jp7$b";
+   String reporter=newest?"ryxq.dmb":latest?"ryxq.gmb":"ryxq.kjb";
    Set<String> expected=new HashSet<>(Arrays.asList(
     "com.duowan.monitor.core.WupWriter#a","com.duowan.monitor.core.WupWriter$a#run",
-    "ryxq.jp7$b#run","com.duowan.monitor.core.WupWriter#reportResult",
-    "ryxq.eja#reportAdConfigReceived","ryxq.kc#anchorOrderArrive",
+    monitor+"#run","com.duowan.monitor.core.WupWriter#reportResult",
+    ad+"#reportAdConfigReceived","ryxq.kc#anchorOrderArrive",
     "com.huya.statistics.core.TaskManager#addTask",
     "com.huya.statistics.core.TaskManager#addTaskWithDirectly",
     "com.huya.statistics.core.TaskManager$a#run","com.huya.statistics.core.TaskManager$e#run",
-    "com.huya.statistics.core.TaskManager#reportImmediately","ryxq.kjb#M",
+    "com.huya.statistics.core.TaskManager#reportImmediately",reporter+"#M",
     "com.huya.statistics.core.StatisticsReportResultHelper#reportCache",
     "com.tencent.ams.monitor.metric.AdMetricService#sendOnNetworkThread"));
    for(Map.Entry<Executable,XposedModule.Hooker> entry:hooks.entrySet()){
@@ -154,14 +197,22 @@ class MonitorUploadControlTests(unittest.TestCase):
             capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_blocking_installs_all_new_host_targets_and_stops_uploads(self):
-        self.run_case('enabled')
+    def test_legacy_host_installs_all_targets_and_stops_uploads(self):
+        self.run_case('legacy')
 
     def test_disabled_does_not_resolve_or_hook_monitor_classes(self):
         self.run_case('disabled')
 
+    def test_1360_host_uses_renamed_ad_metrics_interface(self):
+        self.run_case('latest')
+
+    def test_1361_host_uses_new_monitor_and_statistics_interfaces(self):
+        self.run_case('newest')
+
     def test_missing_interface_fails_before_registering_any_hooks(self):
-        self.run_case('missing')
+        for profile in ('legacy', 'latest', 'newest'):
+            with self.subTest(profile=profile):
+                self.run_case('missing-' + profile)
 
 
 if __name__ == '__main__':

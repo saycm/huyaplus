@@ -52,7 +52,7 @@ final class NativeTaskRunner {
         host.log("任务中心", "开始", "读取虎牙任务列表，仅执行已开启且具备静默能力的任务");
         send("任务列表", "wupui", "getLiveBoxUserGrowthPage",
                 query(), (body, code) -> {
-            if (code != 0) { stop("任务查询被拒绝，返回代码 " + code); return; }
+            if (code != 0) { stop("任务查询失败：" + TaskWire.requestFailure(code)); return; }
             try {
                 List<NativeTaskCatalog.Task> catalog = host.readTasks(body);
                 host.publish(catalog);

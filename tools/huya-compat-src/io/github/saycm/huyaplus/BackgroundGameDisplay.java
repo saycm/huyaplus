@@ -135,15 +135,14 @@ final class BackgroundGameDisplay {
             failureStage = GameStartResult.FRAMES_UNAVAILABLE;
             DisplayMetrics metrics = new DisplayMetrics();
             source.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-            double scale = Math.min(1d, 1080d / Math.max(metrics.widthPixels, metrics.heightPixels));
-            int width = Math.max(1, (int) Math.round(metrics.widthPixels * scale));
-            int height = Math.max(1, (int) Math.round(metrics.heightPixels * scale));
-            int density = Math.max(1, (int) Math.round(metrics.densityDpi * scale));
+            int width = metrics.widthPixels;
+            int height = metrics.heightPixels;
+            int density = metrics.densityDpi;
             current.width = width; current.height = height; current.density = density;
             current.thread = new HandlerThread("HuyaBackgroundFrames");
             current.thread.start();
             current.frames = new Handler(current.thread.getLooper());
-            current.reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
+            current.reader = frameReader(width, height);
             current.reader.setOnImageAvailableListener(reader -> {
                 try (Image image = reader.acquireLatestImage()) {
                     // Render the real game while continually releasing its output frames.
@@ -254,6 +253,13 @@ final class BackgroundGameDisplay {
         Bundle copy = original == null ? new Bundle() : new Bundle(original);
         copy.putAll(display);
         return copy;
+    }
+
+    private static ImageReader frameReader(int width, int height) {
+        // Keep full logical metrics for Huya layout and scale only the discarded output frames.
+        int frameWidth = Math.max(1, (width + 1) / 2);
+        int frameHeight = Math.max(1, (height + 1) / 2);
+        return ImageReader.newInstance(frameWidth, frameHeight, PixelFormat.RGBA_8888, 1);
     }
 
     private boolean manualEnabled() {

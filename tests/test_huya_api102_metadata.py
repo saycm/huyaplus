@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 
 
@@ -118,7 +119,7 @@ class HuyaApi102MetadataTest(unittest.TestCase):
         self.assertTrue(hero_pika.is_file(), "hero pikachu drawable is missing")
         self.assertTrue(app_pika.is_file(), "app pikachu drawable is missing")
         self.assertIn("@drawable/ic_hero_pikachu", layout_text)
-        self.assertIn("@drawable/ic_app_pikachu", layout_text)
+        self.assertIn("@drawable/ic_app_sword", layout_text)
         self.assertIn("@drawable/ic_app_pikachu", detail_text)
         self.assertEqual(2, layout_text.count("@drawable/tg_avatar"))
         self.assertTrue(
@@ -168,6 +169,21 @@ class HuyaApi102MetadataTest(unittest.TestCase):
                 / "tools/huya-compat-src/io/github/saycm/huyaplus/GlassSettingsBridge.java"
             ).is_file()
         )
+
+    def test_setting_tabs_match_their_panels_in_display_order(self):
+        layout = ET.parse(MODULE_DIR / 'res/layout/activity_app_detail.xml')
+        android_id = '{http://schemas.android.com/apk/res/android}id'
+        tabs = layout.find('RadioGroup')
+        pages = layout.find('ViewAnimator')
+        sections = [('general', 'quality_card'), ('customize', 'action_navigation_settings'),
+                    ('tasks', 'automation_settings'), ('network', 'switch_p2p_overlay_value')]
+        self.assertEqual([tab.get(android_id) for tab in tabs],
+                         ['@+id/tab_' + name for name, control in sections])
+        self.assertEqual(len(pages), len(sections))
+        for page, (name, control) in zip(pages, sections):
+            with self.subTest(section=name):
+                self.assertEqual('ScrollView', page.tag)
+                self.assertIn('@+id/' + control, [view.get(android_id) for view in page.iter()])
 
     def test_glass_dashboard_toggles_control_hook_groups(self):
         detail_activity = (

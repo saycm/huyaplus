@@ -61,23 +61,21 @@ public final class TaskLogActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundResource(R.drawable.dashboard_background);
-        root.setPadding(dp(18), dp(16), dp(18), dp(16));
+        root.setPadding(dp(18), dp(10), dp(18), dp(16));
         setContentView(root);
         SystemBarInsets.apply(findViewById(android.R.id.content));
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹ 返回", 16, R.color.huya_accent);
-        back.setTypeface(null, Typeface.BOLD);
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        back.setMinHeight(dp(48));
-        back.setPadding(0, 0, dp(12), 0);
+        TextView back = new TextView(this, null, 0, R.style.Back);
         back.setOnClickListener(view -> finish());
-        header.addView(back);
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+        backParams.leftMargin = -dp(10);
+        header.addView(back, backParams);
 
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("任务日志", 19, R.color.glass_text);
+        TextView title = text("任务日志", 20, R.color.glass_text);
         title.setTypeface(null, Typeface.BOLD);
         heading.addView(title);
         syncStatus = text("等待同步", 12, R.color.glass_secondary);
@@ -88,13 +86,16 @@ public final class TaskLogActivity extends Activity {
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
 
         Button refresh = action("刷新");
+        refresh.setMinWidth(dp(66));
         refresh.setBackgroundResource(R.drawable.accent_button);
         refresh.setTextColor(getColor(R.color.hero_text));
         refresh.setOnClickListener(view -> refreshLogs(false));
         header.addView(refresh);
         Button more = action("⋮");
         more.setContentDescription("日志操作");
-        more.setMinWidth(dp(40));
+        more.setMinWidth(dp(48));
+        more.setTextSize(22);
+        more.setTextColor(getColor(R.color.glass_text));
         more.setOnClickListener(view -> showActions());
         header.addView(more);
         root.addView(header);
@@ -102,14 +103,14 @@ public final class TaskLogActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundResource(R.drawable.glass_card);
-        panel.setPadding(dp(10), dp(10), dp(10), dp(8));
+        panel.setPadding(dp(16), dp(16), dp(16), dp(8));
         LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, 0, 1);
         panelParams.topMargin = dp(14);
         root.addView(panel, panelParams);
 
         LinearLayout filters = new LinearLayout(this);
         typeButton = action("日志类型");
-        typeButton.setBackgroundResource(R.drawable.glass_card);
+        typeButton.setBackgroundResource(R.drawable.soft_button);
         typeButton.setSingleLine(true);
         typeButton.setEllipsize(TextUtils.TruncateAt.END);
         typeButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -121,7 +122,7 @@ public final class TaskLogActivity extends Activity {
                 }));
         filters.addView(typeButton, new LinearLayout.LayoutParams(0, -2, 1));
         dateButton = action("日志日期");
-        dateButton.setBackgroundResource(R.drawable.glass_card);
+        dateButton.setBackgroundResource(R.drawable.soft_button);
         dateButton.setOnClickListener(view -> choose("日志日期",
                 new ArrayList<>(groups.get(selectedType).keySet()), selectedDate, value -> {
                     selectedDate = value;
@@ -131,9 +132,12 @@ public final class TaskLogActivity extends Activity {
         dateParams.leftMargin = dp(6);
         filters.addView(dateButton, dateParams);
         panel.addView(filters);
-        resultSummary = text("", 12, R.color.glass_secondary);
-        resultSummary.setPadding(dp(2), dp(8), dp(2), dp(2));
+        resultSummary = text("", 13, R.color.glass_secondary);
+        resultSummary.setPadding(dp(2), dp(14), dp(2), dp(12));
         panel.addView(resultSummary);
+        View line = new View(this);
+        line.setBackgroundColor(getColor(R.color.glass_card_stroke));
+        panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
 
         syncHint = new LinearLayout(this);
         syncHint.setGravity(Gravity.CENTER_VERTICAL);
@@ -151,7 +155,7 @@ public final class TaskLogActivity extends Activity {
 
         scroll = new ScrollView(this);
         logs = text("", 13, R.color.glass_text);
-        logs.setTypeface(Typeface.MONOSPACE);
+        logs.setLineSpacing(dp(3), 1.12f);
         logs.setTextIsSelectable(true);
         logs.setPadding(dp(2), dp(10), dp(2), dp(8));
         scroll.addView(logs);
@@ -177,14 +181,14 @@ public final class TaskLogActivity extends Activity {
     private void showActions() {
         String[] actions = groups.isEmpty() ? new String[]{"清空所有日志"}
                 : new String[]{"复制当前日志", "清空所有日志"};
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.LogDialog)
                 .setTitle("日志操作")
                 .setItems(actions, (dialog, index) -> {
                     if ("复制当前日志".equals(actions[index])) {
                         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(
                                 "任务日志", selectedType + "." + selectedDate + ".log\n" + logs.getText()));
                     } else {
-                        new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+                        new AlertDialog.Builder(this, R.style.LogDialog)
                                 .setMessage("清空所有类型的日志？今日执行记录会保留。")
                                 .setNegativeButton("取消", null)
                                 .setPositiveButton("清空", (confirm, which) -> {
@@ -198,7 +202,7 @@ public final class TaskLogActivity extends Activity {
     }
 
     private void choose(String title, List<String> options, String selected, Consumer<String> select) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.LogDialog)
                 .setTitle(title)
                 .setSingleChoiceItems(options.toArray(new String[0]), options.indexOf(selected),
                         (dialog, index) -> {
@@ -266,8 +270,8 @@ public final class TaskLogActivity extends Activity {
         if (!hasLogs) {
             typeButton.setText("日志类型");
             dateButton.setText("日志日期");
-            logs.setText("暂无任务日志");
-            resultSummary.setText("当前筛选：暂无日志");
+            logs.setText("打开虎牙后，任务执行记录会同步到这里。");
+            resultSummary.setText("暂无任务日志");
             return;
         }
         if (!groups.containsKey(selectedType)) {
@@ -284,21 +288,23 @@ public final class TaskLogActivity extends Activity {
         typeButton.setText(selectedType + " ▾");
         dateButton.setText(selectedDate + " ▾");
         List<Bundle> entries = days.get(selectedDate);
-        resultSummary.setText("当前筛选：" + selectedType + " · " + selectedDate + "\n" + summarize(entries)
-                + "\n仅统计已保留日志，最多显示最近 300 条；同一任务可有多条记录。");
+        resultSummary.setText(summarize(entries) + "\n仅统计最近 300 条记录，同一任务可有多条。");
         SpannableStringBuilder text = new SpannableStringBuilder();
         for (int index = entries.size() - 1; index >= 0; index--) {
             Bundle entry = entries.get(index);
-            if (text.length() > 0) text.append('\n');
+            if (text.length() > 0) text.append("\n\n");
+            int timeStart = text.length();
             text.append(timeFormat.format(new Date(entry.getLong("time")))).append("  ");
+            text.setSpan(new ForegroundColorSpan(getColor(R.color.glass_secondary)), timeStart, text.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             String state = entry.getString("state", "");
             if (!state.isEmpty()) {
                 int start = text.length();
                 text.append('[').append(state).append("] ");
-                if (isIssue(state)) {
-                    text.setSpan(new ForegroundColorSpan(0xFFAE4028), start, text.length(),
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                }
+                int color = isIssue(state) ? R.color.issue : "成功".equals(state)
+                        ? R.color.success_green : R.color.huya_accent;
+                text.setSpan(new ForegroundColorSpan(getColor(color)), start, text.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             String target = entry.getString("target", "");
             String detail = entry.getString("detail", "");
@@ -351,9 +357,9 @@ public final class TaskLogActivity extends Activity {
         view.setStateListAnimator(null);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
-        view.setMinHeight(dp(40));
-        view.setMinimumHeight(dp(40));
-        view.setPadding(dp(8), 0, dp(8), 0);
+        view.setMinHeight(dp(48));
+        view.setMinimumHeight(dp(48));
+        view.setPadding(dp(12), 0, dp(12), 0);
         return view;
     }
 

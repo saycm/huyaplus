@@ -276,8 +276,10 @@ public class BackgroundGameTest {
   check((host.received.getFlags()&~(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK|0x40))==0,"remove primary-task reuse and clear flags");
   check((original.getFlags()&Intent.FLAG_ACTIVITY_CLEAR_TOP)!=0,"never mutate original intent");
   check(DisplayManager.flags==(DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY|DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION),"private display without mirroring");
-  check(DisplayManager.width==608&&DisplayManager.height==1080&&DisplayManager.density==270,"scale display and density together");
-  check(ImageReader.latest.format==android.graphics.PixelFormat.RGBA_8888,"RGBA rendering");
+  check(DisplayManager.width==1440&&DisplayManager.height==2560&&DisplayManager.density==640,"use primary display metrics without changing shared layout");
+  check(ImageReader.latest.width==720&&ImageReader.latest.height==1280
+   &&ImageReader.latest.format==android.graphics.PixelFormat.RGBA_8888&&ImageReader.latest.maxImages==1,
+   "scale only the discarded output frames and use one acquired frame");
   check(ActivityManager.checks==1,"check launch permission before starting");
   MiniGameHostActivity game=new MiniGameHostActivity();game.displayId=7;Application.INSTANCE.created(game);
   if(test.equals("busy")){Activity second=new Activity();launch(second,target(),-1,null);

@@ -34,7 +34,8 @@ final class RedPacketAutomation {
             @Override public void claim(RedPacketCatalog.Snapshot snapshot, RedPacketCatalog.Packet packet,
                                         BooleanSupplier enabled, NativeTaskRunner.ActionReply reply) {
                 if (!enabled.getAsBoolean()) { reply.complete(false, "任务已取消，未请求红包奖励"); return; }
-                if (!store.claim("ad-red-packet/" + scope + "/" + snapshot.key + "/" + packet.no)) {
+                String claimKey = "ad-red-packet-v2/" + scope + "/" + snapshot.key + "/" + packet.no;
+                if (!store.claim(claimKey)) {
                     reply.complete(false, "本红包已有提交记录且结果未确认，未重复请求"); return;
                 }
                 String action = "https://m.huya.com/?hyaction=lotteryad&businessid=13&rewardappid=12"
@@ -42,8 +43,14 @@ final class RedPacketAutomation {
                         + "&commonpanelreq=1&commonpanelsource=1&rewarduniqid=red-envelope&rewardreqid="
                         + UUID.randomUUID();
                 client.claimDiceVideo(account, action, enabled,
-                        (accepted, detail) -> main.post(() -> reply.complete(accepted, accepted
-                                ? "收到原生领奖回执，等待红包目录复核" : "红包领奖未获确认，停止且不重复请求")),
+                        (accepted, detail) -> main.post(() -> {
+                            if (!accepted && detail != null && detail.startsWith("未提交：")) {
+                                try { store.release(claimKey); }
+                                catch (RuntimeException ignored) { }
+                            }
+                            reply.complete(accepted, accepted
+                                    ? "收到原生领奖回执，等待红包目录复核" : detail);
+                        }),
                         0L, Runnable::run);
             }
             @Override public void later(long delay, Runnable run) { main.postDelayed(run, delay); }

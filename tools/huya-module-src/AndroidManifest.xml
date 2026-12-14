@@ -39,6 +39,10 @@
             android:name=".AppDetailActivity"
             android:exported="true"
             android:theme="@style/GlassDashboard" />
+        <activity
+            android:name=".ModulePreferencesActivity"
+            android:exported="false"
+            android:theme="@style/GlassDashboard" />
         <provider
             android:name=".TaskLogProvider"
             android:authorities="io.github.saycm.huyaplus.tasks"

@@ -60,6 +60,7 @@ public final class GlassSettings {
         HOME_HOT_TAB("首页 · 热门标签", -1),
         HOME_ENTERTAINMENT_TAB("首页 · 娱乐标签", -1),
         HOME_ANNUAL_TEAM_TAB("首页 · 年度团队赛标签", -1),
+        HOME_ANNUAL_FINALS_TAB("首页 · 年度总决选/总决赛标签", -1),
         HOME_GAME_ENTRY("首页 · 游戏入口", -1),
         CATEGORY_VIDEO("直播分类 · 穿插视频", -1),
         FOLLOW_RELATED_VIDEO("关注页 · 相关视频", -1),
@@ -86,6 +87,20 @@ public final class GlassSettings {
                 if (entry.tabType >= 0 && Integer.valueOf(entry.tabType).equals(type)) return entry;
             }
             return null;
+        }
+    }
+
+    enum MineCard {
+        WALLET("我的钱包"),
+        TASK_CENTER("任务中心"),
+        GAMES("我的游戏卡片");
+
+        final String title;
+        final String key;
+
+        MineCard(String title) {
+            this.title = title;
+            key = "mine_card_hidden/" + name().toLowerCase(Locale.ROOT);
         }
     }
 

@@ -94,7 +94,7 @@ final class VideoCoinTaskRunner {
                 waiting = false;
                 lastReply = host.now();
                 try {
-                    if (code != 0) { finish("结果未确认", "视频目录查询失败，未继续操作"); return; }
+                    if (code != 0) { finish("结果未确认", "视频目录查询失败：" + TaskWire.requestFailure(code)); return; }
                     VideoCoinCatalog.Snapshot current = VideoCoinCatalog.readPage(body);
                     if (!validPage(current)) {
                         finish("结果未确认", "视频目录、宝箱编号或状态不匹配，未继续操作"); return;

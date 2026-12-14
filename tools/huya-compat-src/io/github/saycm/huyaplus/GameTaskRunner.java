@@ -88,7 +88,7 @@ final class GameTaskRunner {
             host.readSnapshot((body, code) -> {
                 if (token != generation || !active()) return;
                 ++generation;
-                if (code != 0) { stop("服务端任务查询返回异常或认证校验，本轮停止"); return; }
+                if (code != 0) { stop("任务查询失败：" + TaskWire.requestFailure(code) + "，本轮停止"); return; }
                 try {
                     snapshot = GameTaskCatalog.read(body);
                     host.publish(snapshot);
@@ -108,13 +108,6 @@ final class GameTaskRunner {
                 return;
             }
         }
-        GameTaskCatalog.Task cumulative = snapshot.cumulative;
-        if (targetReached()) {
-            if (cumulative.claimable() && host.rewardAllowed(cumulative) && !rewards.contains(cumulative.key())) {
-                reward(cumulative);
-            } else finish();
-            return;
-        }
         Set<String> done = new HashSet<>();
         for (GameTaskCatalog.Task task : snapshot.tasks) {
             if (task.isTrial() && (task.complete() || task.received != 0)) done.add(task.gameId);
@@ -130,10 +123,15 @@ final class GameTaskRunner {
             play(task);
             return;
         }
-        host.log("小游戏任务", "候选不足", cumulative == null
-                ? "可用内置游戏已检查完；服务端未返回累计目标，未推定完成"
-                : "可用内置游戏已检查完；服务端累计进度 " + cumulative.progress + "/" + cumulative.target
-                        + "，未推定达标或领取累计奖励");
+        GameTaskCatalog.Task cumulative = snapshot.cumulative;
+        if (cumulative != null && cumulative.claimable() && host.rewardAllowed(cumulative)
+                && !rewards.contains(cumulative.key())) {
+            reward(cumulative);
+            return;
+        }
+        host.log("小游戏任务", "全部处理", cumulative == null
+                ? "服务端返回的可试玩游戏已全部处理；未返回累计目标"
+                : "服务端返回的可试玩游戏已全部处理；累计进度 " + cumulative.progress + "/" + cumulative.target);
         finish();
     }
 
@@ -185,7 +183,7 @@ final class GameTaskRunner {
     private void checkTrial(int play) {
         if (!active() || play != playGeneration || closing) return;
         read(() -> {
-            boolean done = targetReached();
+            boolean done = false;
             for (GameTaskCatalog.Task task : snapshot.tasks) {
                 if (task.isTrial() && task.gameId.equals(current.gameId)
                         && (task.complete() || task.received != 0)) done = true;
@@ -193,12 +191,6 @@ final class GameTaskRunner {
             if (done) closeTrial();
             else host.later(CHECK_INTERVAL, () -> checkTrial(play));
         });
-    }
-
-    private boolean targetReached() {
-        GameTaskCatalog.Task task = snapshot.cumulative;
-        return task != null && task.isCumulative() && (task.received != 0
-                || task.target > 0 && task.progress >= task.target);
     }
 
     private void closeTrial() {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#141516</color>
+    <color name="glass_card">#212325</color>
+    <color name="glass_card_stroke">#343638</color>
+    <color name="glass_text">#F9F8F4</color>
+    <color name="glass_secondary">#B6B8BC</color>
+    <color name="huya_accent">#FFCB68</color>
+    <color name="accent_soft">#42331E</color>
+    <color name="success_green">#64D9AA</color>
+    <color name="issue">#FF9888</color>
+    <color name="hero_text">#222426</color>
+    <color name="track_off">#62676D</color>
+    <bool name="light_bars">false</bool>
+    <style name="ModuleTheme" parent="android:Theme.Material.NoActionBar" />
+</resources>

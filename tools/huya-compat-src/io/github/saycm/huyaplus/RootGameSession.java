@@ -36,7 +36,7 @@ final class RootGameSession {
                 int id = data.readInt();
                 main.post(() -> {
                     if (closed || stopping) return;
-                    if (id <= 0 || displayId != 0 && displayId != id) { fail(); return; }
+                    if (id <= 0 || displayId != 0 && displayId != id) { fail(GameStartResult.DISPLAY_UNAVAILABLE); return; }
                     if (displayId == 0) { displayId = id; listener.display(id); }
                 });
             } else if (code == 2) main.post(() -> { releaseConfirmed = true; finish(); });
@@ -87,8 +87,8 @@ final class RootGameSession {
             bound = context.bindService(new Intent().setComponent(new ComponentName(
                     "io.github.saycm.huyaplus", "io.github.saycm.huyaplus.TrustedGameService")),
                     connection, Context.BIND_AUTO_CREATE);
-            if (!bound) fail();
-        } catch (RuntimeException failure) { fail(); }
+            if (!bound) fail(GameStartResult.SERVICE_UNAVAILABLE);
+        } catch (RuntimeException failure) { fail(GameStartResult.SERVICE_UNAVAILABLE); }
     }
 
     void go() {
@@ -121,15 +121,15 @@ final class RootGameSession {
         } finally { data.recycle(); reply.recycle(); }
     }
 
-    private void fail() {
+    private void fail(GameStartResult reason) {
         if (closed || stopping) return;
-        listener.failed(GameStartResult.ROOT_UNAVAILABLE);
+        listener.failed(reason);
         stop();
     }
 
     private void disconnected() {
         if (closed) return;
-        if (!stopping) listener.failed(GameStartResult.ROOT_UNAVAILABLE);
+        if (!stopping) listener.failed(GameStartResult.SERVICE_UNAVAILABLE);
         finish();
     }
 

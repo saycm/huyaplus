@@ -13,6 +13,8 @@ FIXTURES = {
 package android.content.res;
 public class Configuration {
  public static final int ORIENTATION_PORTRAIT=1, ORIENTATION_LANDSCAPE=2;
+ public static final int UI_MODE_NIGHT_MASK=48, UI_MODE_NIGHT_YES=32;
+ public int uiMode;
  public int orientation=ORIENTATION_PORTRAIT;
 }
 """,
@@ -21,6 +23,7 @@ package android.content.res;
 public class Resources {
  private final Configuration configuration=new Configuration();
  public Configuration getConfiguration(){return configuration;}
+ public android.util.DisplayMetrics getDisplayMetrics(){return null;}
  public int getIdentifier(String name,String type,String packageName){return 1;}
 }
 """,
@@ -48,8 +51,15 @@ public class View {
  }
  public void setVisibility(int value){visibility=value;}
  public int getVisibility(){return visibility;}
+ public boolean isShown(){return visibility==VISIBLE;}
  public ViewParent getParent(){return parent;}
  public android.content.Context getContext(){return null;}
+ public ViewGroup.LayoutParams getLayoutParams(){return null;}
+ public int getPaddingLeft(){return 0;}
+ public int getPaddingRight(){return 0;}
+ public void setPadding(int left,int top,int right,int bottom){}
+ public android.graphics.drawable.Drawable getBackground(){return null;}
+ public void setBackground(android.graphics.drawable.Drawable value){}
  @SuppressWarnings("unchecked") public <T extends View> T findViewById(int id){return (T) child;}
  public <T extends View> T findViewWithTag(Object tag){return null;}
  public Resources getResources(){return resources;}
@@ -67,10 +77,35 @@ public class View {
  public void attach(ViewParent value){parent=value;if(listener!=null)listener.onViewAttachedToWindow(this);}
 }
 """,
+    "android/view/ViewGroup.java": """
+package android.view;
+public class ViewGroup extends View implements ViewParent {
+ public static class LayoutParams {
+  public static final int MATCH_PARENT=-1,WRAP_CONTENT=-2;
+  public int height;
+  public LayoutParams(int width,int height){this.height=height;}
+ }
+ public int getChildCount(){return 0;}
+ public View getChildAt(int position){return null;}
+ public void addView(View child,int position,LayoutParams params){}
+ public void addView(View child,LayoutParams params){}
+ public int indexOfChild(View child){return 0;}
+}
+""",
     "android/widget/LinearLayout.java": """
 package android.widget;
 import android.view.View;
-public class LinearLayout extends View {
+public class LinearLayout extends android.view.ViewGroup {
+ public LinearLayout(){}
+ public LinearLayout(android.content.Context context){}
+ public static class LayoutParams extends android.view.ViewGroup.LayoutParams {
+  public int topMargin,bottomMargin,leftMargin,rightMargin;
+  public LayoutParams(int width,int height){super(width,height);}
+  public LayoutParams(int width,int height,float weight){super(width,height);}
+ }
+ public static final int VERTICAL=1,HORIZONTAL=0;
+ public void setOrientation(int value){}
+ public int getOrientation(){return VERTICAL;}
  public View[] children={new View(),new View(),new View(),new View(),new View(),new View()};
  public float weight=6;
  public int getChildCount(){return children.length;}

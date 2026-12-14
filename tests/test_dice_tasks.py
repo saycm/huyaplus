@@ -17,7 +17,7 @@ public class DiceTasksTest {
  }
  static void check(boolean ok,String reason){if(!ok)throw new AssertionError(reason);}
  static class Host implements DiceTaskRunner.Host {
-  long time,uid=12;boolean enabled=true,drop,deny,duplicate,malformed,refresh;
+  long time,uid=12;boolean enabled=true,drop,deny,duplicate,malformed,refresh;int queryCode;
   int dice=2,pos=4,rolls,done;String map="map-a";
   final Set<String> claims=new HashSet<>();
   final List<String> logs=new ArrayList<>();final List<Long> sentAt=new ArrayList<>();
@@ -32,6 +32,7 @@ public class DiceTasksTest {
   public void send(String function,TaskWire.Struct request,NativeTaskRunner.Reply reply){
    allRequests.add(time);
    if(function.equals("getJumpGameModule")){
+    if(queryCode!=0){reply.complete(s(),queryCode);return;}
     reply.complete(malformed?s(0,2):s(0,dice,1,pos,2,s(0,map,4,Arrays.asList(s(0,4),s(0,17)))),0);return;
    }
    if(function.equals("getJumpGameDiceCount")){reply.complete(s(0,dice),0);return;}
@@ -56,6 +57,8 @@ public class DiceTasksTest {
   if(test.equals("duplicate"))h.duplicate=true;
   if(test.equals("map-refresh"))h.refresh=true;
   if(test.equals("malformed"))h.malformed=true;
+  if(test.equals("query-local-error"))h.queryCode=-1;
+  if(test.equals("query-server-error"))h.queryCode=503;
   if(test.equals("disabled"))h.enabled=false;
   DiceTaskRunner runner=new DiceTaskRunner(h,30000,()->h.done++);
   if(test.equals("new-inventory")){
@@ -69,6 +72,13 @@ public class DiceTasksTest {
   runner.start(12,"2099-01-01");runner.start(12,"2099-01-01");
   if(test.equals("account-change"))h.uid=99;
   h.advance(300000);
+  if(test.startsWith("query-")){
+   check(h.rolls==0&&h.allRequests.size()==1,"query failure submitted an action or retried");
+   String detail=String.join("\n",h.logs);
+   check(detail.contains("查询失败")&&!detail.contains("结构不匹配"),"request failure mislabeled as schema failure: "+detail);
+   check(detail.contains(test.equals("query-local-error")?"本地调用、传输或解析失败":"服务端返回代码 503"),detail);
+   check(!detail.contains("成功:"),"failure marked successful");return;
+  }
   if(Arrays.asList("normal","duplicate","map-refresh").contains(test)){
    check(h.rolls==2,"free dice were not consumed exactly once");
    check(h.sentAt.equals(Arrays.asList(0L,30000L)),"roll must follow verified stock without a second wait");
@@ -105,7 +115,8 @@ class DiceTasksTests(unittest.TestCase):
                             str(source / 'DiceTaskRunner.java'), str(harness)], check=True,
                            capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
             for case in ['normal', 'empty', 'timeout', 'denied', 'duplicate', 'map-refresh',
-                         'malformed', 'disabled', 'account-change', 'new-inventory']:
+                         'malformed', 'disabled', 'account-change', 'new-inventory',
+                         'query-local-error', 'query-server-error']:
                 with self.subTest(case=case):
                     result = subprocess.run([str(JDK / 'bin' / ('java' + EXE)), '-cp', str(folder),
                                              'io.github.saycm.huyaplus.DiceTasksTest', case],

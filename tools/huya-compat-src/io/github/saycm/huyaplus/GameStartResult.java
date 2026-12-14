@@ -7,6 +7,7 @@ enum GameStartResult {
     HOST_UNAVAILABLE(true, "主屏宿主不可用；返回虎牙主屏页面后可重新进入触发"),
     ROUTE_INVALID(false, "内置游戏路由未匹配，未打开页面"),
     ROOT_UNAVAILABLE(true, "模块 Root 授权不可用，未创建可信后台显示"),
+    SERVICE_UNAVAILABLE(true, "模块后台服务不可用；请允许模块自启动和后台运行后重试"),
     CANCELLED(true, "账号、日期或开关已变化，未继续启动"),
     SECONDARY_UNSUPPORTED(true, "系统未声明支持副显示 Activity，本轮不再尝试其他游戏"),
     FRAMES_UNAVAILABLE(true, "后台图像缓冲或处理线程创建失败，本轮不再尝试其他游戏"),

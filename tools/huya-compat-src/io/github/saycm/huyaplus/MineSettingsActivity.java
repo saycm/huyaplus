@@ -49,9 +49,10 @@ public final class MineSettingsActivity extends Activity {
     private TextView status;
     private boolean syncing;
     private boolean liveMenu;
+    private boolean navigation;
 
     @Override protected void onCreate(Bundle state) {
-        boolean navigation = getIntent().getBooleanExtra(SHOW_NAVIGATION, false);
+        navigation = getIntent().getBooleanExtra(SHOW_NAVIGATION, false);
         liveMenu = getIntent().getBooleanExtra(SHOW_LIVE_MENU, false);
         setTheme(R.style.GlassDashboard);
         super.onCreate(state);
@@ -66,6 +67,7 @@ public final class MineSettingsActivity extends Activity {
         LinearLayout content = findViewById(R.id.task_settings_content);
         status = new TextView(this);
         status.setTextSize(13);
+        status.setPadding(0, dp(2), 0, dp(10));
         status.setLineSpacing(0, 1.16f);
         status.setTextColor(getColor(R.color.glass_secondary));
 
@@ -108,6 +110,10 @@ public final class MineSettingsActivity extends Activity {
         } else {
             status.setTextColor(getColor(R.color.glass_secondary));
             content.addView(status);
+            addHeading(content, R.string.mine_cards);
+            for (GlassSettings.MineCard card : GlassSettings.MineCard.values()) {
+                addSwitch(content, card.key, card.title);
+            }
             int group = -1;
             for (GlassSettings.MineEntry entry : GlassSettings.MineEntry.values()) {
                 if (entry.group != group) {
@@ -123,8 +129,9 @@ public final class MineSettingsActivity extends Activity {
     private void addHeading(LinearLayout content, int label) {
         TextView heading = new TextView(this);
         heading.setText(label);
-        heading.setTextColor(getColor(R.color.glass_secondary));
-        heading.setTextSize(13);
+        heading.setTextColor(getColor(R.color.huya_accent));
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setTextSize(14);
         heading.setPadding(0, dp(16), 0, dp(4));
         content.addView(heading);
     }
@@ -136,9 +143,7 @@ public final class MineSettingsActivity extends Activity {
     private void addSwitch(LinearLayout content, String key, String title, boolean feature) {
         Switch toggle = new Switch(this);
         toggle.setText(title);
-        toggle.setTextSize(15);
-        toggle.setTextColor(getColor(R.color.glass_text));
-        toggle.setMinHeight(dp(48));
+        toggle.setMinHeight(dp(54));
         toggle.setOnCheckedChangeListener((button, checked) -> {
             if (!syncing) save(key, checked);
         });
@@ -241,7 +246,8 @@ public final class MineSettingsActivity extends Activity {
             }
             status.setText(!published ? R.string.live_menu_sync_pending
                     : remote == null ? R.string.mine_settings_disconnected
-                    : liveMenu ? R.string.live_menu_settings_hint : R.string.mine_settings_hint);
+                    : liveMenu ? R.string.live_menu_settings_hint
+                    : navigation ? R.string.mine_settings_hint : R.string.mine_settings_live_hint);
             boolean allActivitiesHidden = liveMenu && liveMenuVisibility.getBoolean(
                     LiveMenu.HIDE_ALL_ACTIVITIES, false);
             for (Map.Entry<String, Switch> item : switches.entrySet()) {
@@ -259,6 +265,7 @@ public final class MineSettingsActivity extends Activity {
                     toggle.setChecked(allActivitiesHidden);
                 }
                 toggle.setEnabled(remote != null && !(activity && allActivitiesHidden));
+                toggle.setAlpha(toggle.isEnabled() ? 1f : 0.55f);
             }
         } finally {
             syncing = false;

@@ -53,9 +53,49 @@ STUBS['ryxq/cg6.java'] = """package ryxq;public class cg6 {
  public static boolean muted;public static int changes;
  public void setMute(boolean value){muted=value;changes++;}
  public void setMute(boolean value,boolean reason){setMute(value);}
+ public void startMedia(){} public void stopMedia(){}
 }"""
+STUBS['android/content/res/Configuration.java'] = 'package android.content.res;public class Configuration {public int orientation=1;public float fontScale=1f;}'
+STUBS['android/app/Activity.java'] = STUBS['android/app/Activity.java'].replace('public int displayId=7;', 'public int displayId=7,width=1080,height=2116;')
+STUBS['com/duowan/ark/ArkValue.java'] = '''package com.duowan.ark;public class ArkValue {
+ public static int gScreenWidth=1080,gScreenHeight=2116,gLongSide=2116,gShortSide=1080;
+ public static void updateScreenValue(android.content.Context context){
+  while(context instanceof android.content.ContextWrapper)context=((android.content.ContextWrapper)context).getBaseContext();
+  android.app.Activity activity=(android.app.Activity)context;gScreenWidth=activity.width;gScreenHeight=activity.height;
+  gLongSide=Math.max(gScreenWidth,gScreenHeight);gShortSide=Math.min(gScreenWidth,gScreenHeight);
+ }
+}'''
+STUBS['com/duowan/ark/ArkUtils.java'] = '''package com.duowan.ark;public class ArkUtils {
+ public static java.util.List<Object> events=new java.util.ArrayList<>();public static void send(Object event){events.add(event);}
+}'''
+STUBS['com/duowan/kiwi/ui/utils/OrientationUtil.java'] = '''package com.duowan.kiwi.ui.utils;public class OrientationUtil {
+ public static boolean landscape;public static void setScreenOrientation(boolean value){landscape=value;}
+}'''
+STUBS['com/duowan/biz/ui/NotifyFreeformCheck.java'] = 'package com.duowan.biz.ui;public class NotifyFreeformCheck {}'
+STUBS['com/duowan/kiwi/event/ConfigurationChangedEvent.java'] = 'package com.duowan.kiwi.event;public class ConfigurationChangedEvent {}'
+# Replay the process-wide side effects observed in Huya 13.5.x's base Activity.
+STUBS['com/duowan/biz/ui/KiwiBaseActivity.java'] = '''package com.duowan.biz.ui;
+import com.duowan.ark.*;import io.github.saycm.huyaplus.PolicyTest;import android.content.res.Configuration;
+public class KiwiBaseActivity extends android.app.Activity {
+ public int configurations,windows;public Configuration applied;public boolean throwConfig;public KiwiBaseActivity reenter;
+ public void onConfigurationChanged(Configuration config)throws Throwable {
+  PolicyTest.invoke(ArkUtils.class.getMethod("send",Object.class),null,new NotifyFreeformCheck());
+  PolicyTest.invoke(ArkUtils.class.getMethod("send",Object.class),null,new com.duowan.kiwi.event.ConfigurationChangedEvent());
+  PolicyTest.invoke(ArkUtils.class.getMethod("send",Object.class),null,"unrelated");
+  PolicyTest.invoke(ArkValue.class.getMethod("updateScreenValue",android.content.Context.class),null,this);
+  PolicyTest.invoke(com.duowan.kiwi.ui.utils.OrientationUtil.class.getMethod("setScreenOrientation",boolean.class),null,config.orientation==2);
+  applied=config;configurations++;
+  if(reenter!=null){Configuration next=new Configuration();next.orientation=2;PolicyTest.invoke(KiwiBaseActivity.class.getMethod("onConfigurationChanged",Configuration.class),reenter,next);}
+  if(throwConfig)throw new IllegalStateException("configuration failure");
+ }
+ public void onMultiWindowModeChanged(boolean inMultiWindow,Configuration config)throws Throwable {
+  applied=config;windows++;
+  PolicyTest.invoke(ArkValue.class.getMethod("updateScreenValue",android.content.Context.class),null,this);
+  PolicyTest.invoke(ArkUtils.class.getMethod("send",Object.class),null,new NotifyFreeformCheck());
+ }
+}'''
 STUBS['com/duowan/kiwi/immersepage/impl/ImmersePageActivity.java'] = """package com.duowan.kiwi.immersepage.impl;
-public class ImmersePageActivity extends android.app.Activity {
+public class ImmersePageActivity extends com.duowan.biz.ui.KiwiBaseActivity {
  public int created,destroyed;public boolean throwOnCreate;
  public void onCreate(android.os.Bundle state)throws Throwable {
   created++;io.github.saycm.huyaplus.PolicyTest.invoke(ryxq.cg6.class.getMethod("setMute",boolean.class),new ryxq.cg6(),true);
@@ -191,12 +231,30 @@ class BackgroundVideoPolicyTests(unittest.TestCase):
     def test_owned_playback_is_silent_and_uses_only_lowest_fixed_source(self):
         self.run_policy_cases(None)
 
-    def run_policy_cases(self, cases):
+    def test_1360_renamed_video_url_and_live_controller(self):
+        stubs = {
+            name.replace('hu5', 'pw5').replace('cg6', 'oi6'):
+            text.replace('hu5', 'pw5').replace('cg6', 'oi6')
+            for name, text in STUBS.items()
+        }
+        stubs['ryxq/cg6.java'] = 'package ryxq;public class cg6 {public void setMute(boolean value){}}'
+        harness = HARNESS.replace('hu5', 'pw5').replace('cg6', 'oi6')
+        self.run_policy_cases(('normal', 'bitrate-order', 'preload'), stubs, harness)
+
+    def test_1361_renamed_live_controller(self):
+        stubs = {
+            name.replace('cg6', 'li6'): text.replace('cg6', 'li6')
+            for name, text in STUBS.items()
+        }
+        harness = HARNESS.replace('cg6', 'li6')
+        self.run_policy_cases(('normal', 'bitrate-order', 'preload'), stubs, harness)
+
+    def run_policy_cases(self, cases, stubs=None, harness=None):
         source=SOURCE/'BackgroundVideoPolicy.java'
         self.assertTrue(source.exists(), 'background video has no mute/quality policy')
         with tempfile.TemporaryDirectory(prefix='vp-') as tmp:
             files=[]
-            for name,text in {**STUBS,'io/github/saycm/huyaplus/PolicyTest.java':HARNESS}.items():
+            for name,text in {**(stubs or STUBS),'io/github/saycm/huyaplus/PolicyTest.java':harness or HARNESS}.items():
                 p=Path(tmp)/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text,encoding='utf8');files.append(str(p))
             jdk=Path(os.environ['JAVA_HOME'])/'bin'
             result=subprocess.run([str(jdk/'javac.exe'),'-encoding','UTF-8','-d',tmp,str(source),*files],capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)

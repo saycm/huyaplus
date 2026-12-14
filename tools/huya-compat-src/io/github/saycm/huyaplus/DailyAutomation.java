@@ -37,6 +37,8 @@ final class DailyAutomation {
     private static final int GRAIN_CLAIMABLE = 3;
     private static final int GRAIN_CLAIMED = 4;
     private static final int CLAIM_FANS_BOX = 3;
+    private static final int CARD_TEMPLATE_DEFAULT = 0;
+    private static final int CARD_SOURCE_MOBILE_HUYA = 2;
     static final String SYNC_LOGS = "io.github.saycm.huyaplus.SYNC_LOGS";
     private final XposedModule module;
     private final SharedPreferences prefs;
@@ -119,11 +121,15 @@ final class DailyAutomation {
 
     DailyAutomation(XposedModule module, SharedPreferences prefs, ClassLoader loader) {
         this.module = module; this.prefs = prefs; this.loader = loader;
-        taskClient = new HuyaTaskClient(loader);
+        taskClient = new HuyaTaskClient(loader, detail -> {
+            log("任务诊断", "", "失败", detail);
+            module.log(Log.WARN, "FuckAD", "Task request failed: " + detail);
+        });
     }
 
     void onOpen(Context current) {
         context = current.getApplicationContext();
+        HuyaWupTypes.configure(context.getPackageCodePath());
         if (prefs != null) {
             try { requestInterval = NativeTaskCatalog.intervalSeconds(
                     prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")) * 1000L; }
@@ -284,7 +290,7 @@ final class DailyAutomation {
                 giftPhase.run();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            log("每日任务", "", "失败", "接口初始化失败：" + failure.getClass().getSimpleName());
+            log("每日任务", "", "失败", "接口初始化失败：" + HuyaTaskClient.failureSummary(failure));
             if (afterBadges == null) giftPhase.run();
             else finishBadges();
         }
@@ -337,10 +343,10 @@ final class DailyAutomation {
         boolean failed = false;
         try {
             while (logsDirty.getAndSet(false)) {
-                String scope = taskSnapshotScope;
+                String scope = store.taskScope();
                 ArrayList<Bundle> tasks = store.tasks(scope);
                 Bundle taskBatch = new Bundle();
-                taskBatch.putParcelableArrayList("tasks", scope.equals(taskSnapshotScope) ? tasks : new ArrayList<>());
+                taskBatch.putParcelableArrayList("tasks", scope.equals(store.taskScope()) ? tasks : new ArrayList<>());
                 requireSyncReply(context.getContentResolver().call(
                         TaskLogProvider.URI, "import_tasks", null, taskBatch));
                 ArrayList<Bundle> events = store.events();
@@ -380,10 +386,8 @@ final class DailyAutomation {
 
     private void installCallbacks() throws ReflectiveOperationException {
         if (callbacksInstalled) return;
-        Class<?> response = loader.loadClass("com.duowan.taf.jce.JceStruct");
-        Class<?> error = loader.loadClass("com.huya.mtp.data.exception.DataException");
-        Method success = loader.loadClass("ryxq.bz5").getDeclaredMethod("onResponse", response, boolean.class);
-        Method failedMethod = loader.loadClass("ryxq.bq4").getDeclaredMethod("onError", error, boolean.class);
+        Method success = HuyaWupTypes.responseDelivery(loader);
+        Method failedMethod = HuyaWupTypes.errorDelivery(loader);
         module.hook(success).intercept(chain -> {
             Pending pending = requests.get(chain.getThisObject());
             if (pending == null) return chain.proceed();
@@ -878,9 +882,11 @@ final class DailyAutomation {
         body.getClass().getField("lPid").setLong(body, presenter);
         body.getClass().getField("lHomeOwnerUid").setLong(body, presenter);
         body.getClass().getField("eTempleteType").setInt(body,
-                cardPackageOption("ryxq.a0c", "d"));
+                cardPackageOption(new String[]{"ryxq.w2c", "ryxq.t2c", "ryxq.a0c", "ryxq.ozb", "ryxq.mfg"},
+                        "d", CARD_TEMPLATE_DEFAULT));
         body.getClass().getField("eSource").setInt(body,
-                cardPackageOption("ryxq.on2", "f"));
+                cardPackageOption(new String[]{"ryxq.ap2", "ryxq.on2", "ryxq.nn2", "ryxq.nh3"},
+                        "f", CARD_SOURCE_MOBILE_HUYA));
         String target = "直播间 " + room;
         request("com.duowan.biz.wup.gamelive.GameLiveWupFunction$z", body, "免费库存", target, round, response -> {
             try {
@@ -917,10 +923,17 @@ final class DailyAutomation {
         });
     }
 
-    private int cardPackageOption(String className, String field) throws ReflectiveOperationException {
-        Class<?> type = loader.loadClass(className);
-        Object option = type.getField(field).get(null);
-        return ((Number) type.getMethod("a").invoke(option)).intValue();
+    private int cardPackageOption(String[] classNames, String field, int fallback) {
+        for (String className : classNames) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                Object option = type.getField(field).get(null);
+                Object value = type.getMethod("a").invoke(option);
+                if (value instanceof Number) return ((Number) value).intValue();
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            }
+        }
+        return fallback;
     }
 
     private void installGiftGuard() throws ReflectiveOperationException {

@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -18,7 +19,8 @@ AAPT2 = BUILD_TOOLS / ("aapt2" + EXE)
 APKANALYZER = Path(os.environ["ANDROID_HOME"]) / "cmdline-tools/latest/bin" / ("apkanalyzer" + BAT)
 ENTRY = "io.github.saycm.huyaplus.HuyaCompatEntry"
 TARGET_CLASS = "com.huya.kiwi.hyext.impl.modules.internal.HyExtAd"
-AMS_HELPER = "com.duowan.kiwi.ad.helper.AmsAdHelper"
+AMS_HELPER = "com.duowan.kiwi.adthirdbiz.impl.ams.AmsAdHelper"
+LEGACY_AMS_HELPER = "com.duowan.kiwi.ad.helper.AmsAdHelper"
 AMS_LISTENER = "com.huya.adbusiness.ams.IAmsAdRewardADListener"
 REWARD_RESULT = "com.qq.e.tg.rewardAD.RewardResult"
 AD_SPLASH_FRAGMENT = "com.duowan.kiwi.adsplash.view.AdSplashFragment"
@@ -61,8 +63,10 @@ def main() -> None:
     assert 'package="io.github.saycm.huyaplus"' in manifest
     assert "io.github.libxposed.service.XposedProvider" in manifest
     assert "io.github.saycm.huyaplus.XposedService" in manifest
-    assert run(str(APKANALYZER), "manifest", "version-code", str(args.module)).strip() == "24"
-    assert run(str(APKANALYZER), "manifest", "version-name", str(args.module)).strip() == "1.23"
+    expected = ET.parse(ROOT / "tools/huya-module-src/AndroidManifest.xml").getroot()
+    android = "{http://schemas.android.com/apk/res/android}"
+    assert run(str(APKANALYZER), "manifest", "version-code", str(args.module)).strip() == expected.attrib[android + "versionCode"]
+    assert run(str(APKANALYZER), "manifest", "version-name", str(args.module)).strip() == expected.attrib[android + "versionName"]
     assert "xposedmodule" not in manifest
     assert "xposedminversion" not in manifest
 
@@ -111,6 +115,7 @@ def main() -> None:
         '"dispatchEvent"',
         '"onSuccess"',
         f'"{AMS_HELPER}"',
+        f'"{LEGACY_AMS_HELPER}"',
         '"onCallAmsRewardAd"',
         f'"{AMS_LISTENER}"',
         f'"{REWARD_RESULT}"',
@@ -155,12 +160,22 @@ def main() -> None:
     assert '"customAdReward"' in target_code
     assert '"isSuccess"' in target_code
 
-    ams_helper_code = run(str(APKANALYZER), "dex", "code", "--class", AMS_HELPER, str(args.target))
-    assert (
+    ams_method = (
         ".method public onCallAmsRewardAd(Ljava/util/Map;Lcom/duowan/HUYA/AdInfo;"
         "Landroid/app/Activity;Lkotlin/jvm/functions/Function1;"
         "Lcom/huya/adbusiness/ams/IAmsAdRewardADListener;Ljava/util/Map;)V"
-    ) in ams_helper_code
+    )
+    ams_helper_code = ""
+    for helper in (AMS_HELPER, LEGACY_AMS_HELPER):
+        try:
+            ams_helper_code = run(
+                str(APKANALYZER), "dex", "code", "--class", helper, str(args.target)
+            )
+        except subprocess.CalledProcessError:
+            continue
+        if ams_method in ams_helper_code:
+            break
+    assert ams_method in ams_helper_code
 
     reward_result_code = run(
         str(APKANALYZER), "dex", "code", "--class", REWARD_RESULT, str(args.target)

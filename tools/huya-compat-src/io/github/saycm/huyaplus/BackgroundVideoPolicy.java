@@ -30,13 +30,15 @@ final class BackgroundVideoPolicy {
     private static final String VIDEO = "com.duowan.kiwi.immersepage.impl.ImmersePageActivity";
     private static final String TAG = "HuyaBackgroundVideo";
     private static volatile int displayId;
+    private static volatile Class<?> urlType;
     private static volatile Consumer<String> failure;
     private static boolean installed;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Map<Object, PendingStart> pendingStarts = new WeakHashMap<>();
     private static final Map<Object, WeakReference<Object>> initializingPlayers = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Activity, Boolean> privateActivities = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity, Integer> privateActivities = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Integer> privateLifecycle = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Boolean> privateConfiguration = ThreadLocal.withInitial(() -> false);
     private static final ThreadLocal<Boolean> restoringAudio = ThreadLocal.withInitial(() -> false);
     private static final Map<Object, AudioState> audioStates = new WeakHashMap<>();
     private static final Map<Object, Integer> bufferStates = new WeakHashMap<>();
@@ -138,11 +140,11 @@ final class BackgroundVideoPolicy {
             Class<?> richBase = loader.loadClass("com.duowan.kiwi.videocontroller.RichVideoView");
             Class<?> container = loader.loadClass("com.duowan.kiwi.immersiveplayer.impl.ui.VideoViewContainer");
             Class<?> item = loader.loadClass("com.duowan.kiwi.floatingvideo.data.Model$VideoShowItem");
-            Class<?> url = loader.loadClass("ryxq.hu5");
             Class<?> proxy = loader.loadClass("com.duowan.kiwi.videoplayer.kiwiplayer.KiwiVideoPlayerProxy");
             Method init = base.getDeclaredMethod("initVideoPlayer",
                     loader.loadClass("com.duowan.kiwi.videoplayer.kiwiplayer.IPlayerConfig$b"));
             Method source = container.getDeclaredMethod("getKUrl", item, Activity.class, int.class);
+            Class<?> url = source.getReturnType();
             Method start = rich.getDeclaredMethod("start", item, url);
             Method startInner = richBase.getDeclaredMethod("startInner", item, url);
             Method preload = base.getDeclaredMethod("preload", url, boolean.class);
@@ -175,8 +177,18 @@ final class BackgroundVideoPolicy {
             audio.add(proxy.getMethod("setVolume", int.class));
             Class<?> videoActivity = loader.loadClass(VIDEO);
             videoActivity.getDeclaredMethod("onCreate", android.os.Bundle.class);
+            Class<?> hostActivity = loader.loadClass("com.duowan.biz.ui.KiwiBaseActivity");
+            Method[] configurationCallbacks = {
+                    hostActivity.getDeclaredMethod("onConfigurationChanged", android.content.res.Configuration.class),
+                    hostActivity.getDeclaredMethod("onMultiWindowModeChanged", boolean.class, android.content.res.Configuration.class)
+            };
+            Method screenValue = loader.loadClass("com.duowan.ark.ArkValue")
+                    .getDeclaredMethod("updateScreenValue", Context.class);
+            Method orientation = loader.loadClass("com.duowan.kiwi.ui.utils.OrientationUtil")
+                    .getDeclaredMethod("setScreenOrientation", boolean.class);
+            Method layoutEvent = loader.loadClass("com.duowan.ark.ArkUtils").getDeclaredMethod("send", Object.class);
             List<Method> liveMute = new ArrayList<>();
-            for (Method method : loader.loadClass("ryxq.cg6").getDeclaredMethods())
+            for (Method method : liveController(loader).getDeclaredMethods())
                 if (method.getName().equals("setMute") && method.getReturnType() == void.class
                         && method.getParameterCount() > 0 && method.getParameterTypes()[0] == boolean.class)
                     liveMute.add(method);
@@ -185,14 +197,48 @@ final class BackgroundVideoPolicy {
             base.getMethod("getIVideoPlayer");
             proxy.getMethod("getContainer");
             proxy.getMethod("isMute");
+            for (Method method : configurationCallbacks) hooks.apply(method).intercept(chain -> {
+                Activity activity = (Activity) chain.getThisObject();
+                boolean owned = privateActivity(activity);
+                if (owned) privateActivities.put(activity, activity.getWindowManager().getDefaultDisplay().getDisplayId());
+                boolean previous = privateConfiguration.get();
+                // A nested foreground callback retains its own authority to publish layout changes.
+                privateConfiguration.set(owned);
+                try { return chain.proceed(); }
+                finally {
+                    if (previous) privateConfiguration.set(true);
+                    else privateConfiguration.remove();
+                }
+            });
+            hooks.apply(screenValue).intercept(chain -> {
+                if (!privateActivity(chain.getArg(0))) return chain.proceed();
+                // Huya stores these dimensions in process-wide static fields used by live pages.
+                Log.i(TAG, "private VOD shared screen dimensions update suppressed");
+                return null;
+            });
+            hooks.apply(orientation).intercept(chain -> {
+                if (!privateConfiguration.get()) return chain.proceed();
+                Log.i(TAG, "private VOD global orientation change suppressed");
+                return null;
+            });
+            hooks.apply(layoutEvent).intercept(chain -> {
+                Object event = chain.getArg(0);
+                if (privateConfiguration.get() && event != null
+                        && (event.getClass().getName().equals("com.duowan.kiwi.event.ConfigurationChangedEvent")
+                        || event.getClass().getName().equals("com.duowan.biz.ui.NotifyFreeformCheck"))) {
+                    Log.i(TAG, "private VOD global layout event suppressed");
+                    return null;
+                }
+                return chain.proceed();
+            });
             for (Method method : videoActivity.getDeclaredMethods()) {
                 String name = method.getName();
                 if (!(name.equals("onCreate") || name.equals("onStart") || name.equals("onResume")
                         || name.equals("onPause") || name.equals("onStop") || name.equals("onDestroy"))) continue;
                 hooks.apply(method).intercept(chain -> {
                     Activity activity = (Activity) chain.getThisObject();
-                    if (!owns(activity) && !privateActivities.containsKey(activity)) return chain.proceed();
-                    privateActivities.put(activity, Boolean.TRUE);
+                    if (!privateActivity(activity)) return chain.proceed();
+                    privateActivities.put(activity, activity.getWindowManager().getDefaultDisplay().getDisplayId());
                     int previous = privateLifecycle.get();
                     privateLifecycle.set(previous + 1);
                     try { return chain.proceed(); }
@@ -327,10 +373,43 @@ final class BackgroundVideoPolicy {
                 }
                 return result;
             });
+            urlType = url;
             installed = true;
         } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("background video media interface mismatch");
+            throw new IllegalStateException("background video media interface mismatch: "
+                    + failureSummary(failure), failure);
         }
+    }
+
+    private static String failureSummary(Throwable failure) {
+        String reason = failure.getClass().getSimpleName();
+        String member = failure.getMessage();
+        if (member != null) {
+            int space = member.indexOf(' ');
+            if (space >= 0) member = member.substring(0, space);
+            if (member.length() < 200 && member.matches("[A-Za-z_$][A-Za-z0-9_.$]*"))
+                reason += " · " + member;
+        }
+        return reason;
+    }
+
+    private static Class<?> liveController(ClassLoader loader) throws ClassNotFoundException {
+        for (String name : new String[]{"ryxq.li6", "ryxq.oi6", "ryxq.cg6"}) {
+            try {
+                Class<?> candidate = loader.loadClass(name);
+                if (candidate.isInterface()) continue;
+                boolean mute = false, start = false, stop = false;
+                for (Method method : candidate.getDeclaredMethods()) {
+                    if (method.getName().equals("setMute") && method.getReturnType() == void.class
+                            && method.getParameterCount() > 0
+                            && method.getParameterTypes()[0] == boolean.class) mute = true;
+                    else if (method.getName().equals("startMedia")) start = true;
+                    else if (method.getName().equals("stopMedia")) stop = true;
+                }
+                if (mute && start && stop) return candidate;
+            } catch (ClassNotFoundException ignored) { }
+        }
+        throw new ClassNotFoundException("live controller");
     }
 
     private static synchronized boolean deferUnboundStart(Object view, Object item, Method start) {
@@ -386,6 +465,20 @@ final class BackgroundVideoPolicy {
                 }
             }
         }
+    }
+
+    private static boolean privateActivity(Object target) {
+        for (int depth = 0; depth < 8; depth++) {
+            if (target instanceof Activity) {
+                Activity activity = (Activity) target;
+                int actual = activity.getWindowManager().getDefaultDisplay().getDisplayId();
+                Integer previous = privateActivities.get(activity);
+                return actual > 0 && (owns(activity) || previous != null && previous == actual);
+            }
+            if (!(target instanceof ContextWrapper)) return false;
+            target = ((ContextWrapper) target).getBaseContext();
+        }
+        return false;
     }
 
     private static boolean owns(Object target) {
@@ -540,7 +633,9 @@ final class BackgroundVideoPolicy {
             }
             if (best == null) throw new IllegalStateException();
             ClassLoader loader = item.getClass().getClassLoader();
-            Object result = loader.loadClass("ryxq.hu5").getConstructor(List.class,
+            Class<?> wrapper = urlType;
+            if (wrapper == null) throw new IllegalStateException();
+            Object result = wrapper.getConstructor(List.class,
                     loader.loadClass("com.duowan.HUYA.VideoDefinition"), long.class)
                     .newInstance(Collections.singletonList(best), best, vid);
             Log.i(TAG, "lowest fixed source definition=" + bestDefinition

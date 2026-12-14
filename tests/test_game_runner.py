@@ -131,12 +131,13 @@ public class GameRunnerTest {
   if(test.equals("dedupe")){Host h=new Host(snapshot(0,8,task(1,"a",0,0),task(2,"a",0,0),task(3,"outside",0,0),
     task(4,"done",1,0),task(5,"received",0,1),task(6,"b",0,0)));h.unsupported.add("outside");h.start();h.advance(600000);
    check(h.played.equals(Arrays.asList("a","b"))&&h.maxLive==1&&h.finished==1,"trial eligibility or game deduplication failed: "+h.played);
-   check(h.claimed.contains(4L)&&!h.claimed.contains(999L)&&h.has("不足"),"ready reward or honest shortage missing");return;}
+   check(h.claimed.contains(4L)&&!h.claimed.contains(999L)&&h.has("全部处理"),"ready reward or completed scan missing");return;}
   if(test.equals("target")){Host h=new Host(snapshot(7,8,task(1,"a",0,0),task(2,"b",0,0)));h.start();h.advance(600000);
-   check(h.played.equals(Arrays.asList("a"))&&h.claimed.equals(Arrays.asList(1L,999L)),"must stop at server target and claim cumulative last: "+h.claimed);return;}
+   check(h.played.equals(Arrays.asList("a","b"))&&h.claimed.equals(Arrays.asList(1L,2L,999L)),
+    "must finish every trial game and claim cumulative last: "+h.claimed);return;}
   if(test.equals("no-local-count")){List<GameTaskCatalog.Task> tasks=new ArrayList<>();for(int i=1;i<=9;i++)tasks.add(task(i,"g"+i,0,0));
    Host h=new Host(snapshot(0,8,tasks.toArray(new GameTaskCatalog.Task[0])));h.progressOnRead=false;h.start();h.advance(2000000);
-   check(h.plays==9&&h.claims==0&&h.finished==1&&h.has("不足"),"launch counts were treated as server completion");return;}
+   check(h.plays==9&&h.claims==0&&h.finished==1&&h.has("全部处理"),"launch counts were treated as server completion");return;}
   if(test.equals("failed-next")){Host h=new Host(snapshot(0,2,task(1,"a",0,0),task(2,"b",0,0)));h.failGames.add("a");h.start();h.advance(600000);
    check(h.played.equals(Arrays.asList("a","b"))&&h.stops==2&&h.claimed.equals(Arrays.asList(2L)),"failed game stopped queue or earned reward");return;}
   if(test.equals("resumed")){Host h=new Host(snapshot(0,1,task(1,"a",0,0)));h.autoResume=false;h.start();h.advance(10000);
@@ -165,11 +166,13 @@ public class GameRunnerTest {
    check(h.claims==1&&h.finished==1&&!h.has(":成功:"),"uncertain/rejected reward was retried or reported success");
    h.start();h.advance(500000);check(h.claims==1,"store deduplication did not protect unknown reward");return;}
   if(test.equals("already-target")){Host h=new Host(snapshot(8,8,task(1,"a",0,0),task(2,"reward",1,0)));h.start();h.advance(500000);
-   check(h.plays==0&&h.claimed.equals(Arrays.asList(2L,999L))&&h.has(":成功:"),"server target not respected or rewards unconfirmed");return;}
+   check(h.plays==1&&h.claimed.containsAll(Arrays.asList(1L,2L,999L))&&h.claimed.get(h.claimed.size()-1)==999L
+    &&h.has(":成功:"),"reached target stopped remaining games or rewards unconfirmed: "+h.claimed);return;}
   if(test.equals("target-unclaimable")||test.equals("target-received")){
    boolean received=test.equals("target-received");GameTaskCatalog.Task cumulative=new GameTaskCatalog.Task(999,"",54,8,received?0:8,received?1:0,received?1:0);
-   Host h=new Host(new GameTaskCatalog.Snapshot(Arrays.asList(task(1,"a",0,0)),cumulative));h.start();h.advance(500000);
-   check(h.plays==0&&h.claims==0&&h.finished==1,"reached or received cumulative target opened more games or bypassed claimability");return;}
+   Host h=new Host(new GameTaskCatalog.Snapshot(Arrays.asList(task(1,"a",0,0)),cumulative));
+   h.progressOnRead=false;h.start();h.advance(500000);
+   check(h.plays==1&&h.claims==0&&h.finished==1,"unclaimable cumulative target stopped a remaining trial or bypassed claimability");return;}
   if(test.equals("received-alias")){Host h=new Host(snapshot(0,8,task(1,"a",0,1),task(2,"a",0,0)));h.start();h.advance(500000);
    check(h.plays==0,"a received game was reopened via another entrance");return;}
   if(test.equals("unknown-event")){GameTaskCatalog.Task unknown=new GameTaskCatalog.Task(44,"builtin",46,1,1,0);
