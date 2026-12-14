@@ -347,6 +347,8 @@ final class HuyaTaskClient {
  static final Set<String> rewarded=new HashSet<>();
  static final Set<Integer> mealRewarded=new HashSet<>();
  HuyaTaskClient(ClassLoader loader){}
+ HuyaTaskClient(ClassLoader loader,java.util.function.Consumer<String> diagnostic){}
+ static String failureSummary(Throwable failure){return failure.getClass().getSimpleName();}
  long loggedInUid()throws ReflectiveOperationException{return uid;}
  boolean notificationEnabled(Object context)throws ReflectiveOperationException{return false;}
  void claimDiceVideo(long account,String action,java.util.function.BooleanSupplier allowed,
@@ -471,6 +473,7 @@ final class LocalTaskStore {
  int gamePublished,successes;
  final Set<String> claims=new HashSet<>();
  boolean claim(String key){return claims.add(key);}
+ void release(String key){claims.remove(key);}
  boolean hasClaim(String key){return claims.contains(key);}
  void append(String type,String title,String state,String detail){if(type.equals("小游戏任务")&&state.equals("成功"))successes++;}
  void replaceTasks(String day,List<NativeTaskCatalog.Task> tasks){}

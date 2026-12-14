@@ -1,596 +1,142 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/dashboard_background"
-    android:clipToPadding="false"
-    android:paddingLeft="18dp"
-    android:paddingTop="16dp"
-    android:paddingRight="18dp"
-    android:paddingBottom="28dp"
-    android:scrollbars="none">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/detail_back"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingTop="8dp"
-                android:paddingBottom="8dp"
-                android:paddingRight="16dp"
-                android:text="‹ 返回"
-                android:textColor="@color/huya_accent"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="虎牙直播 · 详情"
-                android:textColor="@color/glass_text"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Column"
+    android:layout_height="match_parent" android:paddingHorizontal="18dp">
+    <LinearLayout style="@style/Row" android:paddingVertical="10dp">
+        <TextView android:id="@+id/detail_back" style="@style/Back" />
+        <ImageView android:id="@+id/app_avatar" android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@drawable/ic_app_pikachu" android:background="@drawable/glass_card" />
+        <LinearLayout style="@style/Flex" android:layout_marginStart="10dp">
+            <TextView style="@style/Label.Title" android:text="虎牙 Plus 设置" android:textSize="18sp" />
+            <TextView android:id="@+id/app_status" style="@style/Label.Caption" android:layout_marginTop="1dp" />
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/glass_card"
-            android:orientation="horizontal"
-            android:padding="16dp">
-
-            <ImageView
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:contentDescription="@string/app_name"
-                android:src="@drawable/ic_app_pikachu" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="虎牙直播"
-                    android:textColor="@color/glass_text"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="com.duowan.kiwi"
-                    android:textColor="@color/glass_secondary"
-                    android:textSize="11sp" />
-
-                <TextView
-                    android:id="@+id/app_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/app_installed"
-                    android:textColor="@color/success_green"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/action_open_app"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/accent_button"
-                android:minWidth="0dp"
-                android:paddingLeft="18dp"
-                android:paddingRight="18dp"
-                android:text="@string/action_open"
-                android:textAllCaps="false"
-                android:textColor="@color/hero_text"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/glass_card"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="功能加载状态"
-                android:textColor="@color/glass_text"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/hook_status_detail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="等待宿主启动并上报"
-                android:textColor="@color/glass_secondary"
-                android:textIsSelectable="true"
-                android:lineSpacingExtra="3dp"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/features_title"
-                android:textColor="@color/glass_text"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/features_label"
-                android:textColor="@color/huya_accent"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/features_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/glass_card"
-            android:orientation="vertical"
-            android:padding="18dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_p2p_experiment"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_p2p_experiment_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_p2p_experiment_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/feature_p2p_experiment" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_p2p_overlay"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_p2p_overlay_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_p2p_overlay_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/feature_p2p_overlay" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_monitor_upload"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_monitor_upload_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_monitor_upload_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/feature_monitor_upload" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/switch_ads"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_ads"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_ads_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_ads_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_recommend_video"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_recommend_video_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_recommend_video_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
-            </LinearLayout>
-
-
-            <LinearLayout
-                android:id="@+id/switch_rewards"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_rewards"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_rewards_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_rewards_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/switch_vip_ads"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_vip_ads"
-                        android:textColor="@color/glass_text"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_vip_ads_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_vip_ads_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/switch_vip_4k"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/feature_4k"
-                        android:textColor="@color/warning_amber"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/feature_4k_desc"
-                        android:textColor="@color/glass_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <Switch
-                    android:id="@+id/switch_vip_4k_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:text="@string/note_settings"
-                android:textColor="@color/glass_secondary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/quality_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/glass_card"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="16dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/default_quality_title"
-                    android:textColor="@color/glass_text"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:text="@string/default_quality_desc"
-                    android:textColor="@color/glass_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/action_default_quality"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:background="@drawable/accent_button"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingRight="16dp"
-                android:text="@string/quality_follow"
-                android:textAllCaps="false"
-                android:textColor="@color/hero_text"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/action_mine_settings"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/glass_card"
-            android:gravity="start|center_vertical"
-            android:paddingStart="16dp"
-            android:text="@string/mine_settings_title"
-            android:textAllCaps="false"
-            android:textColor="@color/glass_text"
-            android:textSize="15sp" />
-
-        <Button
-            android:id="@+id/action_navigation_settings"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/glass_card"
-            android:gravity="start|center_vertical"
-            android:paddingStart="16dp"
-            android:text="@string/navigation_settings_title"
-            android:textAllCaps="false"
-            android:textColor="@color/glass_text"
-            android:textSize="15sp" />
-
-        <Button
-            android:id="@+id/action_live_menu_settings"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/glass_card"
-            android:gravity="start|center_vertical"
-            android:paddingStart="16dp"
-            android:text="@string/live_menu_settings_title"
-            android:textAllCaps="false"
-            android:textColor="@color/glass_text"
-            android:textSize="15sp" />
-
-        <LinearLayout
-            android:id="@+id/automation_settings"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/glass_card"
-            android:orientation="vertical"
-            android:padding="16dp" />
-
-        <Button
-            android:id="@+id/copy_diagnostics_detail"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/accent_button"
-            android:text="@string/copy_diagnostics"
-            android:textAllCaps="false"
-            android:textColor="@color/hero_text"
-            android:textSize="15sp" />
+        <Button android:id="@+id/action_open_app" style="@style/Label.Action" android:text="@string/action_open" />
     </LinearLayout>
-</ScrollView>
+    <RadioGroup android:id="@+id/sections" style="@style/Row" android:padding="4dp" android:background="@drawable/glass_card">
+        <RadioButton android:id="@+id/tab_general" style="@style/Label.Segment" android:text="常用" />
+        <RadioButton android:id="@+id/tab_customize" style="@style/Label.Segment" android:text="界面" />
+        <RadioButton android:id="@+id/tab_tasks" style="@style/Label.Segment" android:text="任务" />
+        <RadioButton android:id="@+id/tab_network" style="@style/Label.Segment" android:text="网络" />
+    </RadioGroup>
+    <ViewAnimator android:id="@+id/pages" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:measureAllChildren="false">
+        <ScrollView android:id="@+id/general_scroll" style="@style/Page">
+            <LinearLayout style="@style/Column">
+                <TextView style="@style/Label.Section" android:text="直播画质" />
+                <LinearLayout android:id="@+id/quality_card" style="@style/Column.Card">
+                    <LinearLayout style="@style/Row" android:paddingVertical="10dp">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/default_quality_title" />
+                            <TextView style="@style/Label.Caption" android:text="@string/default_quality_desc" />
+                        </LinearLayout>
+                        <Button android:id="@+id/action_default_quality" style="@style/Label.Action"
+                            android:background="@drawable/soft_button" android:textColor="@color/huya_accent"
+                            android:paddingHorizontal="12dp" android:text="@string/quality_follow" />
+                    </LinearLayout>
+                    <View style="@style/Line" />
+                    <LinearLayout android:id="@+id/switch_vip_4k" style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_4k" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_4k_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_vip_4k_value" style="@style/OptionToggle" android:contentDescription="@string/feature_4k" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/Label.Section" android:text="内容过滤" />
+                <LinearLayout android:id="@+id/features_card" style="@style/Column.Card">
+                    <LinearLayout android:id="@+id/switch_ads" style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_ads" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_ads_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_ads_value" style="@style/OptionToggle" android:contentDescription="@string/feature_ads" />
+                    </LinearLayout>
+                    <View style="@style/Line" />
+                    <LinearLayout style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_recommend_video" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_recommend_video_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_recommend_video_value" style="@style/OptionToggle" android:contentDescription="@string/feature_recommend_video" />
+                    </LinearLayout>
+                    <View style="@style/Line" />
+                    <LinearLayout android:id="@+id/switch_vip_ads" style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_vip_ads" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_vip_ads_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_vip_ads_value" style="@style/OptionToggle" android:contentDescription="@string/feature_vip_ads" />
+                    </LinearLayout>
+                    <View style="@style/Line" />
+                    <LinearLayout android:id="@+id/switch_rewards" style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_rewards" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_rewards_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_rewards_value" style="@style/OptionToggle" android:contentDescription="@string/feature_rewards" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/Label.Caption" android:layout_margin="12dp" android:text="@string/note_settings" />
+                <LinearLayout style="@style/Column" android:visibility="gone">
+                    <TextView style="@style/Label" android:text="功能加载状态" />
+                    <TextView android:id="@+id/hook_status_detail" style="@style/Label.Caption" android:text="等待宿主启动并上报" />
+                </LinearLayout>
+                <Button android:id="@+id/copy_diagnostics_detail" style="@style/Label.Action" android:layout_width="match_parent"
+                    android:background="@drawable/glass_card" android:textColor="@color/glass_text" android:text="@string/copy_diagnostics" />
+            </LinearLayout>
+        </ScrollView>
+        <ScrollView android:id="@+id/customize_scroll" style="@style/Page">
+            <LinearLayout style="@style/Column">
+                <TextView style="@style/Label.Section" android:text="界面定制" />
+                <LinearLayout style="@style/Column.Card">
+                    <TextView android:id="@+id/action_navigation_settings" style="@style/Label.Link"
+                        android:drawableStart="@drawable/ic_home" android:text="@string/navigation_settings_title" />
+                    <View style="@style/Line" />
+                    <TextView android:id="@+id/action_live_menu_settings" style="@style/Label.Link"
+                        android:drawableStart="@drawable/ic_live" android:text="@string/live_menu_settings_title" />
+                    <View style="@style/Line" />
+                    <TextView android:id="@+id/action_mine_settings" style="@style/Label.Link"
+                        android:drawableStart="@drawable/ic_profile" android:text="@string/mine_settings_title" />
+                    <View style="@style/Line" />
+                    <TextView android:id="@+id/module_preferences_entry" style="@style/Label.Link"
+                        android:drawableStart="@drawable/ic_preferences" android:text="模块偏好" />
+                </LinearLayout>
+                <TextView style="@style/Label.Caption" android:layout_margin="12dp" android:text="@string/mine_settings_hint" />
+            </LinearLayout>
+        </ScrollView>
+        <ScrollView android:id="@+id/tasks_scroll" style="@style/Page">
+            <LinearLayout android:id="@+id/automation_settings" style="@style/Column" />
+        </ScrollView>
+        <ScrollView android:id="@+id/network_scroll" style="@style/Page">
+            <LinearLayout style="@style/Column">
+                <TextView style="@style/Label.Section" android:text="直播网络" />
+                <LinearLayout style="@style/Column.Card">
+                    <LinearLayout style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_p2p_experiment" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_p2p_experiment_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_p2p_experiment_value" style="@style/OptionToggle" android:contentDescription="@string/feature_p2p_experiment" />
+                    </LinearLayout>
+                    <View style="@style/Line" />
+                    <LinearLayout style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_p2p_overlay" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_p2p_overlay_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_p2p_overlay_value" style="@style/OptionToggle" android:contentDescription="@string/feature_p2p_overlay" />
+                    </LinearLayout>
+                </LinearLayout>
+                <TextView style="@style/Label.Section" android:text="数据上报" />
+                <LinearLayout style="@style/Column.Card">
+                    <LinearLayout style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_monitor_upload" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_monitor_upload_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_monitor_upload_value" style="@style/OptionToggle" android:contentDescription="@string/feature_monitor_upload" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </ViewAnimator>
+</LinearLayout>

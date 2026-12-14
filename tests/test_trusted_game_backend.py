@@ -285,6 +285,8 @@ public class StartupDeadlineTest {
         self.assertIn("20_000", helper)
         self.assertIn("setLaunchDisplayId", helper)
         self.assertIn("NativeGameRoute.intent(action)", helper)
+        self.assertIn("PixelFormat.RGBA_8888", helper)
+        self.assertIn(", 1);", helper)
         self.assertIn("HUYA_CLOSED", helper)
         manifest = ET.parse(ROOT / "tools/huya-module-src/AndroidManifest.xml")
         ns = "{http://schemas.android.com/apk/res/android}"

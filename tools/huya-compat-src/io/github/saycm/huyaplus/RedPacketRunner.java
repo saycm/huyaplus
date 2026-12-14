@@ -63,7 +63,7 @@ final class RedPacketRunner {
             host.read((body, code) -> {
                 if (token != generation || !active()) return;
                 ++generation;
-                if (code != 0) { stop("失败", "红包目录请求失败或需要验证"); return; }
+                if (code != 0) { stop("失败", "红包目录请求失败：" + TaskWire.requestFailure(code)); return; }
                 try { result.accept(RedPacketCatalog.read(body)); }
                 catch (RuntimeException failure) { stop("失败", "红包目录结构不匹配，未继续领取"); }
             });

@@ -171,8 +171,9 @@ final class DailyAutomation {static final String SYNC_LOGS="sync";}''',
 final class SystemBarInsets {static void apply(android.view.View view){}}''',
     'io/github/saycm/huyaplus/R.java': '''package io.github.saycm.huyaplus;
 final class R {
- static class drawable {static final int dashboard_background=1,accent_button=2,glass_card=3;}
- static class color {static final int huya_accent=1,glass_text=2,glass_secondary=3,hero_text=4;}
+ static class drawable {static final int dashboard_background=1,accent_button=2,glass_card=3,soft_button=4;}
+ static class color {static final int huya_accent=1,glass_text=2,glass_secondary=3,hero_text=4,glass_card_stroke=5,success_green=6,issue=7;}
+ static class style {static final int Back=1,LogDialog=2;}
 }''',
     'io/github/saycm/huyaplus/LogStatusTest.java': '''package io.github.saycm.huyaplus;
 import android.content.*;import android.os.*;import java.util.*;import java.lang.reflect.*;

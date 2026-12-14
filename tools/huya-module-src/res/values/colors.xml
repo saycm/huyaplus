@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="glass_card">#F2FFFFFF</color>
-    <color name="glass_card_stroke">#1F000000</color>
-    <color name="glass_text">#2A2D3D</color>
-    <color name="glass_secondary">#7C7F92</color>
-    <color name="huya_accent">#7C6AF0</color>
-    <color name="warning_amber">#F59E0B</color>
-    <color name="success_green">#34C88A</color>
+    <color name="page">#F6F6F3</color>
+    <color name="glass_card">#FFFFFF</color>
+    <color name="glass_card_stroke">#EBEBE7</color>
+    <color name="glass_text">#222426</color>
+    <color name="glass_secondary">#686B70</color>
+    <color name="huya_accent">#A54A0B</color>
+    <color name="accent_soft">#FFF1D5</color>
+    <color name="success_green">#107454</color>
+    <color name="issue">#B23424</color>
     <color name="hero_text">#FFFFFF</color>
+    <color name="ink">#242326</color>
+    <color name="sun">#FFBA28</color>
+    <color name="track_off">#C4C6C9</color>
+    <bool name="light_bars">true</bool>
 </resources>

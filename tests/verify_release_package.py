@@ -31,9 +31,12 @@ def verify(apk, unsigned=False):
         props = dict(line.split('=', 1) for line in archive.read('META-INF/xposed/module.prop').decode().splitlines() if line and not line.startswith('#'))
         assert props['minApiVersion'] == props['targetApiVersion'] == '102'
         dex = archive.read('classes.dex')
-        for name in (b'NativeP2pGuard', b'P2pCdnControl', b'P2pFloatingWindow', b'MonitorUploadControl', b'13.5.85'):
+        for name in (b'NativeP2pGuard', b'P2pCdnControl', b'P2pFloatingWindow', b'MonitorUploadControl',
+                     b'13.5.85', b'13.6.0', b'13.6.1', b'ryxq.sza', b'ryxq.pza', b'ryxq.wla',
+                     b'ryxq.tla', b'ryxq.li6', b'ryxq.n2c', b'ryxq.t2c', b'AdLiveFloatModule',
+                     b'liveroomslide.item.live'):
             assert name in dex, name
-        for name in (b'ResidualNetProbe', b'HuyaJavaNetDiag', b'13.5.62', b'13.5.63'):
+        for name in (b'ResidualNetProbe', b'HuyaJavaNetDiag', b'13.5.58', b'13.5.62', b'13.5.63'):
             assert name not in dex, name
         native = archive.read(NATIVE)
         header = struct.unpack_from('<16sHHIQQQIHHHHHH', native)

@@ -12,6 +12,12 @@ import java.util.TreeMap;
 
 /** The bounded subset of TAF/JCE used by the native welfare page. */
 final class TaskWire {
+    static String requestFailure(int code) {
+        return code == -1
+                ? "返回代码 -1，可能为本地调用、传输或解析失败；请查看任务诊断日志"
+                : "服务端返回代码 " + code;
+    }
+
     static final int MAX_BYTES = 4 * 1024 * 1024;
     static final class Struct extends LinkedHashMap<Integer, Object> {
         Struct field(int tag, Object value) { put(tag, value); return this; }

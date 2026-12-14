@@ -8,8 +8,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Uses Huya's own transport. Session fields remain inside the target process. */
 final class HuyaTaskClient {
     private final ClassLoader loader;
+    private final java.util.function.Consumer<String> diagnostic;
     private final AtomicInteger ids = new AtomicInteger(1);
-    HuyaTaskClient(ClassLoader loader) { this.loader = loader; }
+    HuyaTaskClient(ClassLoader loader) { this(loader, detail -> {}); }
+    HuyaTaskClient(ClassLoader loader, java.util.function.Consumer<String> diagnostic) {
+        this.loader = loader;
+        this.diagnostic = diagnostic;
+    }
 
     long loggedInUid() throws ReflectiveOperationException {
         Class<?> component = loader.loadClass("com.duowan.kiwi.base.login.api.ILoginComponent");
@@ -37,6 +42,7 @@ final class HuyaTaskClient {
                         NativeTaskRunner.ActionReply reply, long interval,
                         java.util.function.Consumer<Runnable> afterReply) {
         AtomicBoolean delivered = new AtomicBoolean();
+        boolean[] submitted = {false};
         long deadline = System.nanoTime() + 60000000000L + interval * 1000000L;
         java.util.function.BooleanSupplier active = () -> {
             try { return System.nanoTime() < deadline && enabled.getAsBoolean() && loggedInUid() == account; }
@@ -56,7 +62,7 @@ final class HuyaTaskClient {
             }
             if (!"lotteryad".equals(args.get("hyaction")) || !"1".equals(args.get("commonpanelreq"))
                     || !active.getAsBoolean()) {
-                once.complete(false, "广告任务参数未适配或任务已关闭，未打开广告");
+                once.complete(false, "未提交：广告任务参数未适配或任务已关闭，未打开广告");
                 return;
             }
             java.util.Map<String, String> params = new java.util.LinkedHashMap<>();
@@ -74,16 +80,16 @@ final class HuyaTaskClient {
                     .field(5, Integer.parseInt(args.getOrDefault("commonpanelsource", "0")))
                     .field(6, requestId).field(7, new java.util.LinkedHashMap<>()).field(8, params);
             send(account, "wupui", "getCommAdPannel", request, (body, code) -> {
-                if (!active.getAsBoolean()) { once.complete(false, "任务已关闭或账号变化，未继续广告领奖"); return; }
+                if (!active.getAsBoolean()) { once.complete(false, "未提交：任务已关闭或账号变化，未继续广告领奖"); return; }
                 if (code != 0 || !(body.get(2) instanceof TaskWire.Struct)) {
-                    once.complete(false, "未取得服务端广告任务，未提交领奖");
+                    once.complete(false, "未提交：未取得服务端广告任务");
                     return;
                 }
                 TaskWire.Struct ad = (TaskWire.Struct) body.get(2);
-                if (ad.text(0).isEmpty()) { once.complete(false, "服务端广告任务 ID 缺失"); return; }
+                if (ad.text(0).isEmpty()) { once.complete(false, "未提交：服务端广告任务 ID 缺失"); return; }
                 afterReply.accept(() -> {
                 if (!active.getAsBoolean()) {
-                    once.complete(false, "任务已关闭或等待超时，未提交广告领奖");
+                    once.complete(false, "未提交：任务已关闭或等待超时");
                     return;
                 }
                 try {
@@ -93,9 +99,9 @@ final class HuyaTaskClient {
                     int common = ((Number) types.getClass().getMethod("getAwardCommAdTaskType").invoke(types)).intValue();
                     int reward = ((Number) types.getClass().getMethod("getAwardCommRewardTaskType").invoke(types)).intValue();
                     if (requestType != common && requestType != reward) {
-                        once.complete(false, "广告领奖类型未适配"); return;
+                        once.complete(false, "未提交：广告领奖类型未适配"); return;
                     }
-                    Class<?> managerType = loader.loadClass("com.duowan.biz.videoad.impl.HyLotteryAdAwardManager");
+                    Class<?> managerType = adAwardManager(loader);
                     Object companion = managerType.getField("Companion").get(null);
                     Object manager = companion.getClass().getMethod("getInstance").invoke(companion);
                     Class<?> listener = loader.loadClass(
@@ -121,23 +127,38 @@ final class HuyaTaskClient {
                     Object gson = gsonType.getConstructor().newInstance();
                     String json = (String) gsonType.getMethod("toJson", Object.class).invoke(gson,
                             ext instanceof java.util.Map ? ext : new java.util.LinkedHashMap<>());
-                    if (!active.getAsBoolean()) { once.complete(false, "任务已关闭，未提交广告领奖"); return; }
-                    managerType.getMethod(requestType == reward ? "onAwardCommonRewardAdTask" : "onAwardCommonAdTask",
-                            String.class, java.util.Map.class, int.class, String.class, String.class, listener)
-                            .invoke(manager, ad.text(0), new java.util.LinkedHashMap<>(), 0, json, requestId, callback);
+                    if (!active.getAsBoolean()) { once.complete(false, "未提交：任务已关闭"); return; }
+                    Method award = managerType.getMethod(
+                            requestType == reward ? "onAwardCommonRewardAdTask" : "onAwardCommonAdTask",
+                            String.class, java.util.Map.class, int.class, String.class, String.class, listener);
+                    int watchTime = (int) Math.min(Integer.MAX_VALUE, Math.max(0, ad.number(4)));
+                    submitted[0] = true;
+                    award.invoke(manager, ad.text(0), new java.util.LinkedHashMap<>(),
+                            watchTime, json, requestId, callback);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                    once.complete(false, "原生广告领奖接口不匹配，未确认成功");
+                    once.complete(false, submitted[0]
+                            ? "原生广告领奖接口调用失败，结果未确认"
+                            : "未提交：原生广告领奖接口不匹配");
                 }
                 });
             });
         } catch (java.net.URISyntaxException | java.io.UnsupportedEncodingException
                  | RuntimeException | LinkageError failure) {
-            once.complete(false, "广告任务参数或接口未匹配，未打开广告");
+            once.complete(false, "未提交：广告任务参数或接口未匹配，未打开广告");
+        }
+    }
+
+    private static Class<?> adAwardManager(ClassLoader loader) throws ClassNotFoundException {
+        try {
+            return loader.loadClass("com.duowan.biz.adreward.impl.HyLotteryAdAwardManager");
+        } catch (ClassNotFoundException moved) {
+            return loader.loadClass("com.duowan.biz.videoad.impl.HyLotteryAdAwardManager");
         }
     }
 
     void send(long account, String servant, String function, TaskWire.Struct body, NativeTaskRunner.Reply reply) {
         AtomicBoolean delivered = new AtomicBoolean();
+        String stage = "请求准备";
         try {
             boolean query = "wupui".equals(servant) && ("getLiveBoxUserGrowthPage".equals(function)
                     || "getGoldCoinCumulativeTask".equals(function));
@@ -170,7 +191,9 @@ final class HuyaTaskClient {
             if (!query && !watchClaim && !games && !reward && !userReward && !progress && !coop && !market && !dice && !meal && !badge && !reservation) {
                 throw new IllegalArgumentException("Unsupported task endpoint");
             }
+            stage = "会话检查";
             verifySession(account);
+            stage = "请求编码";
             Object user = loader.loadClass("com.duowan.biz.wup.WupHelper")
                     .getMethod("getUserId").invoke(null);
             Class<?> outputType = loader.loadClass("com.duowan.taf.jce.JceOutputStream");
@@ -184,6 +207,7 @@ final class HuyaTaskClient {
             Object packet = packetType.getConstructor().newInstance();
             packetType.getMethod("decode", byte[].class).invoke(packet,
                     (Object) TaskWire.packet(servant, function, request, ids.getAndIncrement()));
+            stage = "请求接口定位";
             Class<?> callbackType = loader.loadClass("com.huya.kiwi.crossplatform.common.wup.HybridJceCallback");
             Object callback = Proxy.newProxyInstance(loader, new Class<?>[]{callbackType}, (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) {
@@ -193,21 +217,65 @@ final class HuyaTaskClient {
                 }
                 if ("onResponse".equals(method.getName()) && delivered.compareAndSet(false, true)) {
                     TaskWire.Reply result;
-                    try { result = TaskWire.reply((byte[]) args[0], "tRsp"); }
-                    catch (RuntimeException failure) { result = new TaskWire.Reply(new TaskWire.Struct(), -1); }
+                    try {
+                        result = TaskWire.reply((byte[]) args[0], "tRsp");
+                        if (result.code != 0) {
+                            reportFailure(function, "服务端返回代码 " + result.code, null);
+                        }
+                    }
+                    catch (RuntimeException failure) {
+                        reportFailure(function, "响应解析失败", failure);
+                        result = new TaskWire.Reply(new TaskWire.Struct(), -1);
+                    }
                     reply.complete(result.body, result.code);
                 } else if ("a".equals(method.getName()) && delivered.compareAndSet(false, true)) {
+                    String code = args != null && args.length > 0 && args[0] instanceof Integer
+                            ? "（错误码 " + args[0] + "）" : "";
+                    reportFailure(function, "传输失败" + code, null);
                     reply.complete(new TaskWire.Struct(), -1);
                 }
                 return null;
             });
-            Method requestFactory = loader.loadClass("ryxq.g05").getMethod(
-                    "a", packetType, int.class, int.class, Number.class, callbackType);
+            Method requestFactory = HuyaWupTypes.requestFactory(loader);
+            stage = "请求执行";
             Object nativeRequest = requestFactory.invoke(null, packet, 0, 15000, null, callback);
             nativeRequest.getClass().getMethod("execute").invoke(nativeRequest);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            if (delivered.compareAndSet(false, true)) reply.complete(new TaskWire.Struct(), -1);
+            if (delivered.compareAndSet(false, true)) {
+                reportFailure(function, stage, failure);
+                reply.complete(new TaskWire.Struct(), -1);
+            }
         }
+    }
+
+    private void reportFailure(String function, String stage, Throwable failure) {
+        String reason = failureSummary(failure);
+        // Only fixed operation names and exception types enter the journal, never raw messages or arguments.
+        String operation = function != null && function.matches("[A-Za-z][A-Za-z0-9_]{0,79}")
+                ? function : "任务请求";
+        try { diagnostic.accept(operation + " · " + stage + (reason.isEmpty() ? "" : " · " + reason)); }
+        catch (RuntimeException ignored) { }
+    }
+
+    static String failureSummary(Throwable failure) {
+        for (int depth = 0; depth < 8 && failure instanceof java.lang.reflect.InvocationTargetException
+                && failure.getCause() != null && failure.getCause() != failure; depth++) {
+            failure = failure.getCause();
+        }
+        String reason = failure == null ? "" : failure.getClass().getSimpleName();
+        if (failure instanceof ClassNotFoundException || failure instanceof NoSuchMethodException
+                || failure instanceof NoSuchFieldException || failure instanceof NoClassDefFoundError) {
+            reason = "接口缺失 · " + reason;
+            String member = failure.getMessage();
+            if (member != null) {
+                int space = member.indexOf(' ');
+                if (space >= 0) member = member.substring(0, space);
+                if (member.length() < 200 && member.matches("[A-Za-z_$][A-Za-z0-9_.$]*")) {
+                    reason += " · " + member;
+                }
+            }
+        }
+        return reason;
     }
 
     private void verifySession(long account) throws ReflectiveOperationException {

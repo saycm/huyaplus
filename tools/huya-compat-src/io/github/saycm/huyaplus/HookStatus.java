@@ -81,6 +81,7 @@ final class HookStatus {
         switch (feature) {
             case "quality": return "默认清晰度";
             case "mine": return "我的页面";
+            case "settings_entry": return "设置页入口";
             case "navigation": return "底栏入口";
             case "mall_ai_float": return "商城 AI 浮标";
             case "live_menu": return "直播间菜单";

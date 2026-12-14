@@ -76,7 +76,7 @@ public final class TrustedGameHelper {
         Context context = (Context) activityThread.getDeclaredMethod("getSystemContext").invoke(thread);
         frames = new HandlerThread("HuyaTrustedFrames");
         frames.start();
-        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
+        reader = frameReader(width, height);
         reader.setOnImageAvailableListener(source -> {
             try (Image image = source.acquireLatestImage()) { /* Drain actual rendered frames. */ }
             catch (IllegalStateException ignored) { /* Reader was closed during shutdown. */ }
@@ -109,6 +109,12 @@ public final class TrustedGameHelper {
                 protocol("HUYA_STARTED");
             }
         } finally { deadline.interrupt(); }
+    }
+
+    private static ImageReader frameReader(int width, int height) {
+        int frameWidth = Math.max(1, (width + 1) / 2);
+        int frameHeight = Math.max(1, (height + 1) / 2);
+        return ImageReader.newInstance(frameWidth, frameHeight, PixelFormat.RGBA_8888, 1);
     }
 
     private static void startActivity(Intent intent, Bundle options, int userId) throws Exception {

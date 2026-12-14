@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Column"
+    android:layout_height="match_parent" android:paddingHorizontal="18dp" android:background="@drawable/dashboard_background">
+    <LinearLayout style="@style/Row" android:paddingVertical="10dp">
+        <TextView android:id="@+id/module_preferences_back" style="@style/Back" />
+        <TextView style="@style/Label.Title" android:text="模块偏好" />
+    </LinearLayout>
+    <ScrollView style="@style/Page">
+        <LinearLayout android:id="@+id/launcher_card" style="@style/Column.Card" android:paddingBottom="16dp">
+            <Switch android:id="@+id/switch_hide_launcher_icon" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="@string/hide_launcher_icon" />
+            <TextView style="@style/Label.Caption" android:layout_marginTop="0dp"
+                android:text="@string/hide_launcher_icon_hint" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

@@ -356,9 +356,22 @@ public class HyLotteryAdAwardManager {
  public static final CompanionType Companion=new CompanionType();public static int calls;
  public static class CompanionType {public HyLotteryAdAwardManager getInstance(){return new HyLotteryAdAwardManager();}}
  public void onAwardCommonAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
-  if(!"ad-task".equals(id)||watch!=0||!"6324".equals(req))throw new AssertionError("native video request fields");
+  if(!"ad-task".equals(id)||watch!=15||!"6324".equals(req))throw new AssertionError("native video request fields");
   calls++;listener.onReward();boolean success=!"video-denied".equals(ryxq.g05.mode);
   listener.onRewarded(success,sdk,"");listener.onRewarded(success,sdk,"");
+ }
+ public void onAwardCommonRewardAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
+  onAwardCommonAdTask(id,sdk,watch,json,req,listener);
+ }
+}''',
+            "com/duowan/biz/adreward/impl/HyLotteryAdAwardManager.java": '''package com.duowan.biz.adreward.impl;
+import java.util.Map;import com.duowan.kiwi.ad.api.IHyLotteryAdHelper.HyRewardAdListener;
+public class HyLotteryAdAwardManager {
+ public static final CompanionType Companion=new CompanionType();public static int used;
+ public static class CompanionType {public HyLotteryAdAwardManager getInstance(){return new HyLotteryAdAwardManager();}}
+ public void onAwardCommonAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
+  used++;new com.duowan.biz.videoad.impl.HyLotteryAdAwardManager()
+    .onAwardCommonAdTask(id,sdk,watch,json,req,listener);
  }
  public void onAwardCommonRewardAdTask(String id,Map sdk,int watch,String json,String req,HyRewardAdListener listener){
   onAwardCommonAdTask(id,sdk,watch,json,req,listener);
@@ -430,7 +443,8 @@ public class NativeTransportTest {
  }
  public static byte[] response(){
   TaskWire.Struct body=new TaskWire.Struct().field(0,1);
-  if(endpoint.equals("getCommAdPannel"))body.field(2,new TaskWire.Struct().field(0,"ad-task").field(5,new LinkedHashMap<>()));
+  if(endpoint.equals("getCommAdPannel"))body.field(2,new TaskWire.Struct()
+    .field(0,"ad-task").field(4,15).field(5,new LinkedHashMap<>()));
   byte[] bytes=TaskWire.packet(servant,endpoint,body,1);
   TaskWire.Struct packet=TaskWire.unpack(bytes);Map<Object,Object> attributes=new LinkedHashMap<>();
   Map<?,?> old=(Map<?,?>)TaskWire.decode((byte[])packet.get(7)).get(0);
@@ -445,14 +459,24 @@ public class NativeTransportTest {
    servant="wupui";endpoint="getCommAdPannel";field=1;value=19;
    int[] callbacks={0};boolean[] accepted={false};
    String type=args[0].equals("video-unknown")?"99":"2";
-   new HuyaTaskClient(NativeTransportTest.class.getClassLoader()).claimDiceVideo(
+   ClassLoader loader=NativeTransportTest.class.getClassLoader();
+   if(args[0].equals("video-old-mapping"))loader=new ClassLoader(loader){
+    protected Class<?> loadClass(String name,boolean resolve)throws ClassNotFoundException{
+     if("com.duowan.biz.adreward.impl.HyLotteryAdAwardManager".equals(name))
+      throw new ClassNotFoundException(name);
+     return super.loadClass(name,resolve);}};
+   new HuyaTaskClient(loader).claimDiceVideo(
     12,"https://m.huya.com?hyaction=lotteryad&commonpanelreq=1&rewardappid=19&rewardreqid=6324&rewardreqtype="+type,
     ()->!args[0].equals("video-off"),(ok,detail)->{callbacks[0]++;accepted[0]=ok;});
    if(callbacks[0]!=1)throw new AssertionError("video callback duplicated or missing");
-   boolean success=args[0].equals("video-normal");
+   boolean success=args[0].equals("video-normal")||args[0].equals("video-old-mapping");
    if(accepted[0]!=success)throw new AssertionError("video outcome not server-confirmed");
-   int expected=args[0].equals("video-normal")||args[0].equals("video-denied")?1:0;
+   int expected=args[0].equals("video-normal")||args[0].equals("video-denied")
+     ||args[0].equals("video-old-mapping")?1:0;
    if(com.duowan.biz.videoad.impl.HyLotteryAdAwardManager.calls!=expected)throw new AssertionError("unsafe/duplicate award");
+   int newExpected=args[0].equals("video-old-mapping")?0:expected;
+   if(com.duowan.biz.adreward.impl.HyLotteryAdAwardManager.used!=newExpected)
+     throw new AssertionError("new ad award manager mapping not used");
    if(args[0].equals("video-off")&&ryxq.g05.count!=0)throw new AssertionError("off video requested network");
    return;
   }
@@ -511,13 +535,15 @@ public class NativeTransportTest {
                 sources.append(str(path))
             sources += [str(ROOT / f"tools/huya-compat-src/io/github/saycm/huyaplus/{name}.java")
                         for name in ("TaskWire", "GlassSettings", "NativeTaskCatalog",
-                                     "NativeTaskRunner", "ReservationTaskRunner", "HuyaTaskClient", "HuyaComponents")]
+                                     "NativeTaskRunner", "ReservationTaskRunner", "HuyaTaskClient",
+                                     "HuyaWupTypes", "HuyaComponents")]
             result = subprocess.run([str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8", "-d", str(root), *sources],
                                     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
             for case in ("cumulative-query", "cumulative-query-wrong-servant", "success", "current-version", "malformed", "error", "logout", "changed", "download",
                          "click", "widget-report", "coop", "progress", "video-normal", "video-denied",
-                         "video-off", "video-unknown", "video-account", "game-list", "game-list-wrong-servant", "game-by-id",
+                         "video-old-mapping", "video-off", "video-unknown", "video-account",
+                         "game-list", "game-list-wrong-servant", "game-by-id",
                          "watch-claim", "watch-claim-wrong-servant", "reserve-status", "reserve-handle", "reserve-award", "reserve-old-query", "reserve-old-sign", "reserve-wrong-servant"):
                 with self.subTest(case=case):
                     result = subprocess.run([str(JDK / "bin" / ("java" + EXE)), "-cp", str(root),

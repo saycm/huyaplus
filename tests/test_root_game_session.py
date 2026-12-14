@@ -58,7 +58,7 @@ import android.content.*;import android.os.*;import java.lang.reflect.*;
 public class RootSessionTest {
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static final String TOKEN="io.github.saycm.huyaplus.game";
- static int displays,closed,failed;static Object client;static Class<?> type;
+ static int displays,closed,failed;static Object client;static Class<?> type;static String failureReason;
  static void invoke(String n,Class<?>[] types,Object... args)throws Exception{
   Method m=type.getDeclaredMethod(n,types);m.setAccessible(true);m.invoke(client,args);}
  static void callback(Fake remote,int code,int display)throws Exception{
@@ -82,14 +82,15 @@ public class RootSessionTest {
   Object l=Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{listener},(p,m,v)->{
    if(m.getName().equals("display")){displays++;check((Integer)v[0]>0,"invalid display accepted");}
    if(m.getName().equals("closed"))closed++;
-   if(m.getName().equals("failed"))failed++;
+   if(m.getName().equals("failed")){failed++;failureReason=v[0].toString();}
    return null;
   });
   Context context=new Context();if(a[0].equals("bind-denied"))context.accept=false;
   Constructor<?> ctor=type.getDeclaredConstructor(Context.class,listener);ctor.setAccessible(true);client=ctor.newInstance(context,l);
   invoke("start",new Class<?>[]{String.class,int.class,int.class,int.class},"native-route",608,1080,270);Handler.advance(0);
   check(context.binds==1&&context.intent.target.pkg.equals("io.github.saycm.huyaplus"),"must bind only the module service");
-  if(a[0].equals("bind-denied")){check(failed==1&&closed==1,"failed bind must complete once");return;}
+  if(a[0].equals("bind-denied")){check(failed==1&&closed==1,"failed bind must complete once");
+   check("SERVICE_UNAVAILABLE".equals(failureReason),"denied binding was mislabeled as root failure: "+failureReason);return;}
   Fake remote=new Fake();
   if(a[0].equals("cancel-pending")){
    invoke("stop",new Class<?>[]{});context.connection.onServiceConnected(null,remote);Handler.advance(0);
@@ -97,10 +98,12 @@ public class RootSessionTest {
   }
   if(a[0].equals("start-denied"))remote.reject=true;
   context.connection.onServiceConnected(null,remote);Handler.advance(0);
-  if(a[0].equals("start-denied")){check(failed==1&&closed==1&&context.unbinds==1,"denied start retained binding or lost completion");return;}
+  if(a[0].equals("start-denied")){check(failed==1&&closed==1&&context.unbinds==1,"denied start retained binding or lost completion");
+   check("SERVICE_UNAVAILABLE".equals(failureReason),"service rejection was mislabeled as root failure: "+failureReason);return;}
   check(remote.starts==1&&remote.action.equals("native-route"),"native action was changed");
   if(a[0].equals("death")){remote.die();Handler.advance(0);context.connection.onServiceDisconnected(null);Handler.advance(0);
    check(failed==1&&closed==1&&context.unbinds==1,"binder death must finish once");
+   check("SERVICE_UNAVAILABLE".equals(failureReason),"service death was mislabeled as root failure: "+failureReason);
    Method confirmed=type.getDeclaredMethod("releaseConfirmed");confirmed.setAccessible(true);
    check(!(Boolean)confirmed.invoke(client),"transport loss cannot confirm helper exit");return;}
   if(a[0].equals("invalid-display")){callback(remote,1,0);check(displays==0&&failed==1,"primary display must not be accepted");return;}

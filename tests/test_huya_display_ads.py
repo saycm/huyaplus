@@ -78,6 +78,22 @@ public class LiveRoomAdvertise {}
 package com.duowan.kiwi.livead.api.adfloat.data;
 public class Advertisement {}
 """,
+    "com/duowan/kiwi/adlivefloat/api/data/Advertisement.java": """
+package com.duowan.kiwi.adlivefloat.api.data;
+public class Advertisement {}
+""",
+    "com/duowan/kiwi/adlivefloat/impl/module/AdLiveFloatModule.java": """
+package com.duowan.kiwi.adlivefloat.impl.module;
+import java.util.Map;
+import com.duowan.HUYA.LiveRoomAdvertise;
+import com.duowan.kiwi.adlivefloat.api.data.Advertisement;
+public class AdLiveFloatModule {
+ public int displays;
+ private void displayAdByMethod(LiveRoomAdvertise ad,Advertisement data,long time,Map<?,?> extras){
+  displays++;
+ }
+}
+""",
     "com/duowan/kiwi/livead/impl/adfloat/module/RevenueModule.java": """
 package com.duowan.kiwi.livead.impl.adfloat.module;
 import java.util.Map;
@@ -292,6 +308,78 @@ public class HyAdModule {
  public boolean isNeedShieldAdInLivingRoom(){return false;}
 }
 """,
+    "com/duowan/HUYA/AdInfo.java": """
+package com.duowan.HUYA;
+public class AdInfo {}
+""",
+    "com/qq/e/tg/rewardAD/RewardResult.java": """
+package com.qq.e.tg.rewardAD;
+public class RewardResult {
+ public String passthrough;
+ public RewardResult(){}
+ public void setPassthrough(String value){passthrough=value;}
+}
+""",
+    "com/huya/adbusiness/ams/IAmsAdRewardADListener.java": """
+package com.huya.adbusiness.ams;
+import com.qq.e.tg.rewardAD.RewardResult;
+public interface IAmsAdRewardADListener {
+ void onADShow();
+ void onADExpose();
+ void onADComplete();
+ void onReward(RewardResult result);
+ void onADClose();
+}
+""",
+    "com/duowan/kiwi/adthirdbiz/impl/ams/AmsAdHelper.java": """
+package com.duowan.kiwi.adthirdbiz.impl.ams;
+import java.util.Map;
+import android.app.Activity;
+import com.duowan.HUYA.AdInfo;
+import com.huya.adbusiness.ams.IAmsAdRewardADListener;
+public class AmsAdHelper {
+ public int originalCalls;
+ public void onCallAmsRewardAd(Map<?,?> params,AdInfo ad,Activity activity,Object callback,
+   IAmsAdRewardADListener listener,Map<?,?> extras){
+  originalCalls++;
+ }
+}
+""",
+    "com/duowan/kiwi/ad/helper/AmsAdHelper.java": """
+package com.duowan.kiwi.ad.helper;
+import java.util.Map;
+import android.app.Activity;
+import com.duowan.HUYA.AdInfo;
+import com.huya.adbusiness.ams.IAmsAdRewardADListener;
+public class AmsAdHelper {
+ public int originalCalls;
+ public void onCallAmsRewardAd(Map<?,?> params,AdInfo ad,Activity activity,Object callback,
+   IAmsAdRewardADListener listener,Map<?,?> extras){
+  originalCalls++;
+ }
+}
+""",
+    "android/os/Handler.java": """
+package android.os;
+import java.util.ArrayDeque;
+import java.util.Queue;
+public class Handler {
+ public static final Queue<Runnable> callbacks=new ArrayDeque<>();
+ public Handler(Looper looper){}
+ public boolean postDelayed(Runnable task,long delay){return callbacks.add(task);}
+ public boolean post(Runnable task){return callbacks.add(task);}
+ public void removeCallbacks(Runnable task){callbacks.remove(task);}
+ public static void drain(){
+  while(!callbacks.isEmpty())callbacks.remove().run();
+ }
+}
+""",
+    "android/os/Looper.java": """
+package android.os;
+public class Looper {
+ public static Looper getMainLooper(){return new Looper();}
+}
+""",
     "com/duowan/kiwi/list/patface/chain/PatFaceInterceptorChain.java": """
 package com.duowan.kiwi.list.patface.chain;
 public class PatFaceInterceptorChain {
@@ -321,6 +409,20 @@ public class BaseRecommendPresenter {
  }
  private List<Object> getGridGameCardItemList(List<Object> prefix,List<?> items,Map<?,?> bigCards){
   return new ArrayList<>(items);
+ }
+ public void n0(List<Object> output,com.duowan.HUYA.MHotRecTheme cards,Map<?,?> bigCards){
+  output.addAll(cards.vItems);
+ }
+ public void o0(){}
+}
+""",
+    "com/duowan/kiwi/list/homepage/tab/recommend/legacy/LegacyBaseRecommendPresenter.java": """
+package com.duowan.kiwi.list.homepage.tab.recommend.legacy;
+import java.util.*;
+public class LegacyBaseRecommendPresenter {
+ public int adCallbacks;
+ public void onLiveListAdBack(Object liveAd,Object localAd,Object map,boolean zh){
+  adCallbacks++;
  }
  public void o0(List<Object> output,com.duowan.HUYA.MHotRecTheme cards,Map<?,?> bigCards){
   output.addAll(cards.vItems);
@@ -423,6 +525,7 @@ public class UniversalSlideAdapter {
 import java.util.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import android.os.Handler;
 import android.content.SharedPreferences;
 import io.github.libxposed.api.XposedModule;
 import io.github.saycm.huyaplus.HuyaCompatEntry;
@@ -439,6 +542,7 @@ import com.duowan.kiwi.list.patface.chain.PatFaceInterceptorChain;
 import com.duowan.kiwi.listframe.component.LineItem;
 import com.duowan.kiwi.list.component.RecommendAdComponent;
 import com.duowan.kiwi.list.homepage.tab.recommend.BaseRecommendPresenter;
+import com.duowan.kiwi.list.homepage.tab.recommend.legacy.LegacyBaseRecommendPresenter;
 import com.duowan.kiwi.immersepage.api.data.ImmerseItem;
 import com.duowan.kiwi.immersepage.api.data.ImmerseItemType;
 import com.duowan.kiwi.immersepage.impl.data.IImmerseDataManager.InertItemCallback;
@@ -532,8 +636,32 @@ public class DisplayAdsTest {
  public static void main(String[] args) throws Throwable {
   HuyaCompatEntry entry=new HuyaCompatEntry();
   ClassLoader loader=DisplayAdsTest.class.getClassLoader();
-  entry.onPackageReady(new Param(loader));
-  if(args[0].equals("native-live-ads")&&args.length==3){
+  boolean latest=args[0].equals("native-live-ads-1360");
+  boolean legacyAms=args[0].equals("ams-reward-legacy");
+  boolean legacyGrid=args[0].equals("grid-insert-legacy");
+  final ClassLoader hostLoader=latest?new ClassLoader(loader){
+   public Class<?> loadClass(String name)throws ClassNotFoundException {
+    if(name.equals("com.duowan.kiwi.livead.impl.adfloat.module.RevenueModule")
+      ||name.equals("com.duowan.kiwi.livead.api.adfloat.data.Advertisement"))
+     throw new ClassNotFoundException(name);
+    return super.loadClass(name);
+   }
+  }:legacyAms?new ClassLoader(loader){
+   public Class<?> loadClass(String name)throws ClassNotFoundException {
+    if(name.equals("com.duowan.kiwi.adthirdbiz.impl.ams.AmsAdHelper"))
+     throw new ClassNotFoundException(name);
+    return super.loadClass(name);
+   }
+  }:legacyGrid?new ClassLoader(loader){
+   public Class<?> loadClass(String name)throws ClassNotFoundException {
+    if(name.equals("com.duowan.kiwi.list.homepage.tab.recommend.BaseRecommendPresenter"))
+     return LegacyBaseRecommendPresenter.class;
+    return super.loadClass(name);
+   }
+  }:loader;
+  if(latest)android.content.pm.PackageManager.huyaVersion="13.6.0";
+  entry.onPackageReady(new Param(hostLoader));
+  if(args[0].startsWith("native-live-ads")&&args.length==3){
    Map<String,Boolean> settings=Map.of("live_ad_banner",Boolean.valueOf(args[1]),
      "live_ad_float",Boolean.valueOf(args[2]),"ads",false,"live_cards",false);
    Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");
@@ -562,6 +690,14 @@ public class DisplayAdsTest {
    prefs.setAccessible(true);
    prefs.set(entry,Proxy.newProxyInstance(loader,new Class<?>[]{SharedPreferences.class},
     (proxy,method,values)->"ads".equals(values[0])?Boolean.valueOf(args[1]):values[1]));
+  }
+  if(latest||legacyAms||legacyGrid||args[0].equals("ams-reward")){
+   // Exercise the host interfaces with their own loader. Activity-loader
+   // selection itself is covered by test_huya_loader_lifecycle.
+   java.lang.reflect.Method initialize=HuyaCompatEntry.class
+    .getDeclaredMethod("initializeHooks",ClassLoader.class);
+   initialize.setAccessible(true);
+   initialize.invoke(entry,hostLoader);
   }
   XposedModule.invokeHook(
    android.app.Activity.class.getDeclaredMethod("onCreate",android.os.Bundle.class),
@@ -624,7 +760,7 @@ public class DisplayAdsTest {
          "task-center promotion filter did not respect the ad switch");
    return;
   }
-  if(args[0].equals("native-live-ads")){
+  if(args[0].startsWith("native-live-ads")){
    boolean filterBanner=args.length==3&&Boolean.parseBoolean(args[1]);
    boolean filterFloat=args.length==1||Boolean.parseBoolean(args[2]);
    AdLiveBannerView banner=new AdLiveBannerView();
@@ -634,11 +770,13 @@ public class DisplayAdsTest {
    check(banner.shows==(filterBanner?0:1)&&banner.hides==(filterBanner?1:0),
     "Use exactly one host action to show or hide the banner");
 
-   RevenueModule revenue=new RevenueModule();
+   Object revenue=latest?new com.duowan.kiwi.adlivefloat.impl.module.AdLiveFloatModule():new RevenueModule();
+   Object ad=latest?new com.duowan.kiwi.adlivefloat.api.data.Advertisement():new Advertisement();
    call(revenue,"displayAdByMethod",
-    new Class<?>[]{LiveRoomAdvertise.class,Advertisement.class,long.class,Map.class},
-    new LiveRoomAdvertise(),new Advertisement(),0L,Map.of());
-   check(revenue.displays==(filterFloat?0:1),"Float must respect its own switch");
+    new Class<?>[]{LiveRoomAdvertise.class,ad.getClass(),long.class,Map.class},
+    new LiveRoomAdvertise(),ad,0L,Map.of());
+   check(revenue.getClass().getField("displays").getInt(revenue)==(filterFloat?0:1),
+    "Float must respect its own switch");
    UniversalLiveAdFloat overlay=new UniversalLiveAdFloat();
    call(overlay,"changeFloatAdVisibilityIfNeed",new Class<?>[]{boolean.class},true);
    check(overlay.visible!=filterFloat,"Float layout must use the effective visibility");
@@ -853,6 +991,38 @@ public class DisplayAdsTest {
      check(Integer.valueOf(6).equals(result),"Splash must take Huya's no-display route: "+result);
     }
    check(router.originalCalls==0,"Splash must be blocked before requesting or showing it");
+  }else if(args[0].equals("ams-reward")||args[0].equals("ams-reward-legacy")){
+   String helperName=legacyAms?"com.duowan.kiwi.ad.helper.AmsAdHelper"
+     :"com.duowan.kiwi.adthirdbiz.impl.ams.AmsAdHelper";
+   Class<?> helperType=hostLoader.loadClass(helperName);
+   Object helper=helperType.getDeclaredConstructor().newInstance();
+   Class<?> listenerType=hostLoader.loadClass("com.huya.adbusiness.ams.IAmsAdRewardADListener");
+   List<String> events=new ArrayList<>();
+   Object listener=Proxy.newProxyInstance(hostLoader,new Class<?>[]{listenerType},
+    (proxy,method,values)->{
+     switch(method.getName()){
+      case "onADShow":
+      case "onADExpose":
+      case "onADComplete":
+      case "onReward":
+      case "onADClose": events.add(method.getName());return null;
+      case "equals": return proxy==values[0];
+      case "hashCode": return System.identityHashCode(proxy);
+      case "toString": return "AmsRewardListener";
+      default: return null;
+     }
+    });
+   Object ad=hostLoader.loadClass("com.duowan.HUYA.AdInfo").getDeclaredConstructor().newInstance();
+   call(helper,"onCallAmsRewardAd",new Class<?>[]{Map.class,ad.getClass(),
+     android.app.Activity.class,Object.class,listenerType,Map.class},
+     new HashMap<>(),ad,new android.app.Activity(),new Object(),listener,new HashMap<>());
+   check(helperType.getField("originalCalls").getInt(helper)==0,
+     "Reward video must be skipped before the native ad starts");
+   check(events.equals(Arrays.asList("onADShow","onADExpose","onADComplete","onReward")),
+     "Reward callbacks must complete before closing: "+events);
+   Handler.drain();
+   check(events.equals(Arrays.asList("onADShow","onADExpose","onADComplete","onReward","onADClose")),
+     "Reward close must run after the native completion handshake: "+events);
   }else if(args[0].equals("promotion")){
    PatFaceInterceptorChain chain=new PatFaceInterceptorChain();
    for(int location:new int[]{0,1,2,3}){
@@ -877,12 +1047,13 @@ public class DisplayAdsTest {
    check(result.equals(Arrays.asList(first,last)),
     "Grid recommendation ads must be removed before list insertion: "+result.size());
    check(input.size()==3,"Caller-owned grid rows must stay unchanged");
-  }else if(args[0].equals("grid-insert")){
-   BaseRecommendPresenter presenter=new BaseRecommendPresenter();
+  }else if(args[0].equals("grid-insert")||legacyGrid){
+   Object presenter=legacyGrid?new LegacyBaseRecommendPresenter():new BaseRecommendPresenter();
    LineItem first=normalLine(),last=normalLine();
    ArrayList<LineItem> output=new ArrayList<>();
    output.add(first);
-   call(presenter,"o0",new Class<?>[]{List.class,com.duowan.HUYA.MHotRecTheme.class,Map.class},
+   call(presenter,legacyGrid?"o0":"n0",
+    new Class<?>[]{List.class,com.duowan.HUYA.MHotRecTheme.class,Map.class},
     output,new com.duowan.HUYA.MHotRecTheme(new ArrayList<>(Arrays.asList(nativeAd(),last))),new HashMap<>());
    check(output.equals(Arrays.asList(first,last)),
     "Grid ads must be removed after either recommendation build path: "+output.size());
@@ -1165,6 +1336,19 @@ assert.deepEqual(shown, ['sign-in', layer, regularLayer]);
             with self.subTest(switches=switches):
                 self.run_case("native-live-ads", *switches)
 
+    def test_1360_native_float_uses_renamed_interface_and_respects_switches(self):
+        self.run_case("native-live-ads-1360")
+        for switches in (("false", "false"), ("true", "false"),
+                         ("false", "true"), ("true", "true")):
+            with self.subTest(switches=switches):
+                self.run_case("native-live-ads-1360", *switches)
+
+    def test_1360_ams_reward_uses_the_migrated_helper_package(self):
+        self.run_case("ams-reward")
+
+    def test_13585_ams_reward_falls_back_to_the_legacy_helper_package(self):
+        self.run_case("ams-reward-legacy")
+
     def test_automatic_placeholder_cards_cannot_bypass_the_popup_filter(self):
         self.run_case("live-placeholder-cards")
 
@@ -1208,6 +1392,9 @@ assert.deepEqual(shown, ['sign-in', layer, regularLayer]);
 
     def test_grid_recommendation_ads_are_removed_after_unified_insertion(self):
         self.run_case("grid-insert")
+
+    def test_grid_recommendation_legacy_o0_path_is_still_supported(self):
+        self.run_case("grid-insert-legacy")
 
     def test_recommendation_feed_removes_all_immersive_ad_item_types(self):
         self.run_case("immerse")

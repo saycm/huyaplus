@@ -1,4 +1,4 @@
-"""Verify the requested single host version against the real version gate."""
+"""Verify the exact three supported host versions against the real version gate."""
 import os
 from pathlib import Path
 import subprocess
@@ -18,8 +18,8 @@ class HuyaVersionTest(unittest.TestCase):
 public class VersionProbe {
  public static void main(String[] args) {
   if ("label".equals(args[0])) {
-   if (!"13.5.85".equals(HuyaVersion.SUPPORTED))
-    throw new AssertionError("Only the selected host version should be advertised: " + HuyaVersion.SUPPORTED);
+   if (!"13.6.1 / 13.6.0 / 13.5.85".equals(HuyaVersion.SUPPORTED))
+    throw new AssertionError("Only the selected host versions should be advertised: " + HuyaVersion.SUPPORTED);
    return;
   }
   String version = "<null>".equals(args[0]) ? null : args[0];
@@ -49,15 +49,17 @@ public class VersionProbe {
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_selected_version_is_supported(self):
-        self.check("13.5.85", "true")
+        for version in ("13.6.1", "13.6.0", "13.5.85"):
+            with self.subTest(version=version):
+                self.check(version, "true")
 
     def test_previous_versions_are_rejected(self):
-        for version in ("13.5.62", "13.5.63", "13.5.81"):
+        for version in ("13.5.58", "13.5.62", "13.5.63", "13.5.81"):
             with self.subTest(version=version):
                 self.check(version, "false")
 
     def test_unverified_and_missing_versions_are_rejected(self):
-        for version in ("13.5.80", "13.5.86", "99.0.0", "", "<null>"):
+        for version in ("13.5.57", "13.5.59", "13.5.80", "13.5.86", "13.6.0.1", "13.6.1.0", "13.6", "13.6.0 ", "13.6.1 ", "99.0.0", "", "<null>"):
             with self.subTest(version=version):
                 self.check(version, "false")
 

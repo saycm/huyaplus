@@ -61,7 +61,8 @@ final class NativeTaskAutomation {
                          LocalTaskStore store, DailyAutomation gifts, LongSupplier clock) {
         this.module = module; this.prefs = prefs; this.store = store;
         this.clock = clock;
-        this.gifts = gifts; client = new HuyaTaskClient(loader);
+        this.gifts = gifts; client = new HuyaTaskClient(loader,
+                detail -> log("任务诊断", "", "失败", detail));
     }
 
     void onActivity(Object current) {

@@ -83,6 +83,12 @@ final class LocalTaskStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
+    synchronized String taskScope() {
+        try (Cursor row = getReadableDatabase().rawQuery("SELECT scope FROM task_scope WHERE slot = 1", null)) {
+            return row.moveToFirst() ? row.getString(0) : "";
+        }
+    }
+
     private boolean matchesTaskScope(SQLiteDatabase db, String scope) {
         if (scope == null || scope.isEmpty()) return false;
         try (Cursor row = db.rawQuery("SELECT 1 FROM task_scope WHERE slot = 1 AND scope = ?",

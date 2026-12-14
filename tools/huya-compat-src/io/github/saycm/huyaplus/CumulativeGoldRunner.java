@@ -38,7 +38,7 @@ final class CumulativeGoldRunner {
 
     private void read(boolean afterClaim) {
         send("wupui", "getGoldCoinCumulativeTask", new TaskWire.Struct(), null, (body, code) -> {
-            if (code != 0) { stop("结果未确认", "累计金币查询失败，未继续领奖"); return; }
+            if (code != 0) { stop("结果未确认", "累计金币查询失败：" + TaskWire.requestFailure(code)); return; }
             NativeTaskCatalog.Task current = NativeTaskCatalog.cumulative(body);
             if (current.id != expected.id || current.target != expected.target) {
                 stop("结果未确认", "累计任务编号或目标发生变化，等待重新读取任务清单"); return;

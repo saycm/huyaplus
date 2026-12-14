@@ -1,6 +1,7 @@
 package io.github.saycm.huyaplus;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -10,8 +11,6 @@ import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
-import android.widget.Switch;
-import android.widget.Toast;
 
 public final class GlassDashboardActivity extends Activity {
     private static final long DETECT_TIMEOUT_MS = 4000L;
@@ -23,8 +22,14 @@ public final class GlassDashboardActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (HuyaVersion.PACKAGE_NAME.equals(getCallingPackage())) {
+            TaskLogProvider.saveLiveMenuCatalog(this, getIntent().getBundleExtra(LiveMenu.CATALOG));
+        }
         setContentView(R.layout.activity_glass_dashboard);
         SystemBarInsets.apply(findViewById(android.R.id.content));
+        DashboardGlass.apply(this);
+        findViewById(R.id.hero_avatar).setClipToOutline(true);
+        findViewById(R.id.app_avatar).setClipToOutline(true);
 
         TextView moduleVersion = findViewById(R.id.dashboard_version);
         try {
@@ -39,26 +44,47 @@ public final class GlassDashboardActivity extends Activity {
         details.setText(R.string.action_detail);
         details.setOnClickListener(view ->
                 startActivity(new Intent(this, AppDetailActivity.class)));
+        findViewById(R.id.quick_customize).setOnClickListener(view -> openSettings(R.id.tab_customize));
+        findViewById(R.id.quick_tasks).setOnClickListener(view -> openSettings(R.id.tab_tasks));
+        findViewById(R.id.quick_daily).setOnClickListener(view -> startActivity(
+                new Intent(this, TaskSettingsActivity.class)
+                        .putExtra(TaskSettingsActivity.GROUP, TaskSettingsActivity.DAILY)));
+        findViewById(R.id.quick_logs).setOnClickListener(view ->
+                startActivity(new Intent(this, TaskLogActivity.class)));
+        findViewById(R.id.guide_card).setOnClickListener(view -> new AlertDialog.Builder(this)
+                .setTitle(R.string.guide_title)
+                .setMessage(getString(R.string.guide_step_1) + "\n\n" + getString(R.string.guide_step_2)
+                        + "\n\n" + getString(R.string.guide_step_3) + "\n\n" + getString(R.string.note_settings)
+                        + "\n\n" + getString(R.string.note_playback))
+                .setPositiveButton(android.R.string.ok, null).show());
         findViewById(R.id.action_authorize_root).setOnClickListener(view -> requestRoot());
-        Switch hideIcon = findViewById(R.id.switch_hide_launcher_icon);
-        hideIcon.setChecked(LauncherIcon.hidden(this));
-        hideIcon.setOnCheckedChangeListener((button, hidden) -> {
-            try {
-                LauncherIcon.setHidden(this, hidden);
-            } catch (RuntimeException failure) {
-                hideIcon.setChecked(LauncherIcon.hidden(this));
-                Toast.makeText(this, R.string.hide_launcher_icon_failed, Toast.LENGTH_SHORT).show();
-            }
-        });
+        findViewById(R.id.appreciation_afdian).setOnClickListener(view ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.afdian_url)))));
+        findViewById(R.id.user_agreement_entry).setOnClickListener(view -> showUserAgreement());
 
         bindLink(R.id.community_channel_row, R.string.channel_url);
         bindLink(R.id.community_discussion_row, R.string.discussion_url);
+    }
 
+    private void showUserAgreement() {
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.LogDialog)
+                .setTitle(R.string.user_agreement_title)
+                .setMessage(R.string.user_agreement_content)
+                .setPositiveButton("关闭", null)
+                .show();
+        TextView message = dialog.findViewById(android.R.id.message);
+        message.setTextSize(14);
+        message.setTextColor(getColor(R.color.glass_secondary));
+        message.setLineSpacing(getResources().getDisplayMetrics().density * 2, 1.12f);
+        message.setTextIsSelectable(true);
+    }
+
+    private void openSettings(int tab) {
+        startActivity(new Intent(this, AppDetailActivity.class).putExtra(AppDetailActivity.TAB, tab));
     }
 
     @Override protected void onResume() {
         super.onResume();
-        ((Switch) findViewById(R.id.switch_hide_launcher_icon)).setChecked(LauncherIcon.hidden(this));
         if (handler != null) handler.removeCallbacksAndMessages(null);
         checkFrameworkState();
         String version = HuyaVersion.installed(this);
@@ -124,19 +150,16 @@ public final class GlassDashboardActivity extends Activity {
         View dot = findViewById(R.id.status_dot);
         if (loaded) {
             primary.setText(R.string.status_ok);
-            primary.setTextColor(getColor(R.color.success_green));
             secondary.setText(R.string.status_loaded);
             dot.setBackgroundResource(R.drawable.status_dot);
         } else if (timedOut) {
             primary.setText(R.string.status_not_loaded);
-            primary.setTextColor(getColor(R.color.warning_amber));
             secondary.setText(R.string.status_not_loaded_hint);
             dot.setBackgroundResource(R.drawable.status_dot_gray);
         } else {
             primary.setText(R.string.status_checking);
-            primary.setTextColor(getColor(R.color.glass_text));
-            secondary.setText(R.string.status_checking);
-            dot.setBackgroundResource(R.drawable.status_dot);
+            secondary.setText(R.string.status_connecting);
+            dot.setBackgroundResource(R.drawable.status_dot_gray);
         }
     }
 
@@ -156,7 +179,11 @@ public final class GlassDashboardActivity extends Activity {
     }
 
     private void bindLink(int id, int url) {
-        View row = findViewById(id);
+        TextView row = findViewById(id);
+        android.graphics.drawable.Drawable[] icons = row.getCompoundDrawablesRelative();
+        int size = Math.round(getResources().getDisplayMetrics().density * 28);
+        icons[0].setBounds(0, 0, size, size);
+        row.setCompoundDrawablesRelative(icons[0], null, icons[2], null);
         row.setOnClickListener(view -> {
             Intent intent = new Intent(Intent.ACTION_VIEW,
                     Uri.parse(getString(url)));

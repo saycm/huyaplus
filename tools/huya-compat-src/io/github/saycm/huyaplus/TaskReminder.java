@@ -73,7 +73,7 @@ final class TaskReminder {
             case "计时中": return "后台计时";
             case "切换视频": case "已换片": return "切换视频";
             case "开始": case "等待": case "等待视频": case "更新窗口": case "已提交":
-            case "收到回执": case "候选不足": case "已达标": case "已复核": case "已领取": case "已打卡": case "成功":
+            case "收到回执": case "候选不足": case "全部处理": case "已达标": case "已复核": case "已领取": case "已打卡": case "成功":
             case "全部完成": case "结束": case "失败": case "停止": case "未执行":
             case "未完成": case "未确认": case "结果未确认": case "取消": return state;
             default: return "";

@@ -46,7 +46,11 @@ final class DiceTaskRunner {
 
     private void query() {
         send("getJumpGameModule", new TaskWire.Struct(), (body, code) -> {
-            if (code != 0 || !(body.get(0) instanceof Number)
+            if (code != 0) {
+                stop("结果未确认", "骰子活动查询失败：" + TaskWire.requestFailure(code));
+                return;
+            }
+            if (!(body.get(0) instanceof Number)
                     || !(body.get(1) instanceof Number) || !(body.get(2) instanceof TaskWire.Struct)) {
                 stop("失败", "骰子活动返回异常或结构不匹配，未继续投骰");
                 return;

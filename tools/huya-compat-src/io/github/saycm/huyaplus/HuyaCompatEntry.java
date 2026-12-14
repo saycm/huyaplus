@@ -1,24 +1,27 @@
 package io.github.saycm.huyaplus;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.util.Pair;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.webkit.ValueCallback;
-import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -53,14 +56,18 @@ public final class HuyaCompatEntry extends XposedModule {
     private static final String TARGET_PACKAGE = HuyaVersion.PACKAGE_NAME;
     private static final String TARGET_CLASS =
             "com.huya.kiwi.hyext.impl.modules.internal.HyExtAd";
+    private static final String SETTINGS_ENTRY_TAG = "虎牙 Plus 设置";
     private static final String AMS_HELPER_CLASS =
-            "com.duowan.kiwi.ad.helper.AmsAdHelper";
+            "com.duowan.kiwi.adthirdbiz.impl.ams.AmsAdHelper";
     private static final String REWARD_RESULT_CLASS =
             "com.qq.e.tg.rewardAD.RewardResult";
     private static final String AD_SPLASH_FRAGMENT_CLASS =
             "com.duowan.kiwi.adsplash.view.AdSplashFragment";
     private static final String AWARD_MANAGER_CLASS =
             "com.duowan.biz.videoad.impl.HyLotteryAdAwardManager";
+    private static final String[] LIVE_REWARD_FLOAT_CLASSES = {
+            "com.duowan.kiwi.adlivefloat.impl.view.livereward.HyLiveRewardFloatViewV2",
+            "com.duowan.kiwi.livead.impl.adfloat.view.livereward.HyLiveRewardFloatViewV2"};
     private static final String TASK_CENTER_URL =
             "https://hd.huya.com/h5/welfare_center/index.html";
     private static final String TASK_CENTER_AD_SCRIPT =
@@ -175,6 +182,17 @@ public final class HuyaCompatEntry extends XposedModule {
     private final Set<Object> followHotRows = Collections.synchronizedSet(
             Collections.newSetFromMap(new WeakHashMap<>()));
     private final Map<View, Integer> hiddenNavigationViews = new WeakHashMap<>();
+    private final Set<View> observedMineRoots = Collections.newSetFromMap(new WeakHashMap<>());
+    private volatile WeakReference<View> mineNavigationRoot = new WeakReference<>(null);
+    private volatile WeakReference<Object> minePage = new WeakReference<>(null);
+    private final Map<View, Map<String, Boolean>> mineSnapshots = new WeakHashMap<>();
+    private final AtomicBoolean mineRefreshQueued = new AtomicBoolean();
+    private final ThreadLocal<Activity> mineClickActivity = new ThreadLocal<>();
+    private final SharedPreferences.OnSharedPreferenceChangeListener minePreferencesListener = (preferences, key) -> {
+        if (key == null || key.startsWith("mine_hidden/") || key.startsWith("mine_card_hidden/")) requestMineRefresh();
+    };
+    private final Map<Object, String> webViewUrls =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<View, Integer> hiddenHighlightMarks = new WeakHashMap<>();
     private final Set<View> trackedRightSidebarRoots =
             Collections.newSetFromMap(new WeakHashMap<>());
@@ -293,6 +311,7 @@ public final class HuyaCompatEntry extends XposedModule {
                         logInfo("unsupported Huya version; requires " + HuyaVersion.SUPPORTED);
                     } else if (isRootAuthorized()) {
                         logInfo("module Root verified");
+                        HuyaWupTypes.configure(((Activity) activity).getPackageCodePath());
                         initializeHooks(activity.getClass().getClassLoader());
                     } else {
                         HookStatus.record("activation", HookStatus.FAILED, "模块 Root 尚未授权");
@@ -586,6 +605,9 @@ public final class HuyaCompatEntry extends XposedModule {
             Hooker applyFilter = chain -> {
                 Object result = chain.proceed();
                 String url = (String) chain.getArg(0);
+                if (url != null) {
+                    webViewUrls.put(chain.getThisObject(), url);
+                }
                 if (webView.isInstance(chain.getThisObject())
                         && url != null && TASK_CENTER_URL.equals(url.split("[?#]", 2)[0])
                         && isEnabled(GlassSettings.KEY_ADS)) {
@@ -644,7 +666,8 @@ public final class HuyaCompatEntry extends XposedModule {
                 boolean hot = shouldHide(GlassSettings.NavigationEntry.HOME_HOT_TAB);
                 boolean entertainment = shouldHide(GlassSettings.NavigationEntry.HOME_ENTERTAINMENT_TAB);
                 boolean annualTeam = shouldHide(GlassSettings.NavigationEntry.HOME_ANNUAL_TEAM_TAB);
-                if (!(data instanceof List) || (!hot && !entertainment && !annualTeam)) {
+                boolean annualFinals = shouldHide(GlassSettings.NavigationEntry.HOME_ANNUAL_FINALS_TAB);
+                if (!(data instanceof List) || (!hot && !entertainment && !annualTeam && !annualFinals)) {
                     return chain.proceed();
                 }
                 List<?> tabs = (List<?>) data;
@@ -655,7 +678,8 @@ public final class HuyaCompatEntry extends XposedModule {
                             ? shortName : field(tab, "sName");
                     if ((hot && "热门".equals(title))
                             || (entertainment && "娱乐".equals(title))
-                            || (annualTeam && "年度团队赛".equals(title))) continue;
+                            || (annualTeam && "年度团队赛".equals(title))
+                            || (annualFinals && ("年度总决选".equals(title) || "年度总决赛".equals(title)))) continue;
                     visible.add(tab);
                 }
                 return visible.size() == tabs.size() ? chain.proceed()
@@ -875,7 +899,9 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private boolean setNavigationHidden(View view, boolean hidden) {
         if (hidden) {
-            hiddenNavigationViews.putIfAbsent(view, view.getVisibility());
+            if (view.getVisibility() != View.GONE) {
+                hiddenNavigationViews.put(view, view.getVisibility());
+            }
             view.setVisibility(View.GONE);
             return true;
         }
@@ -886,21 +912,7 @@ public final class HuyaCompatEntry extends XposedModule {
     }
 
     private void hookMinePage(ClassLoader loader) {
-        try {
-            Class<?> page = loader.loadClass("com.duowan.kiwi.my.MyRecordNew");
-            Method create = page.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class);
-            trackedHook(create).intercept(chain -> {
-                Object result = chain.proceed();
-                try {
-                    addMineSettingsEntry((View) chain.getArg(0));
-                } catch (RuntimeException | LinkageError failure) {
-                    logFailure(failure);
-                }
-                return result;
-            });
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            logFailure(failure);
-        }
+        hookMineEntry(loader);
         try {
             Class<?> creator = loader.loadClass("com.duowan.kiwi.my.utils.MyTabModuleViewCreator");
             Method render = creator.getDeclaredMethod("createByTemplateType", Context.class,
@@ -932,47 +944,252 @@ public final class HuyaCompatEntry extends XposedModule {
         }
     }
 
-    private void addMineSettingsEntry(View root) {
-        Context context = root.getContext();
-        int panelId = context.getResources().getIdentifier("user_info_panel", "id", TARGET_PACKAGE);
-        View panel = root.findViewById(panelId);
-        if (panel == null || !(panel.getParent() instanceof LinearLayout)) return;
-        ViewGroup list = (ViewGroup) panel.getParent();
-        String label = "虎牙 Plus 设置";
-        if (list.findViewWithTag(label) != null) return;
-        Button entry = new Button(context);
-        entry.setTag(label);
-        entry.setText(label);
-        entry.setAllCaps(false);
-        entry.setOnClickListener(view -> {
-            Intent intent = new Intent().setClassName("io.github.saycm.huyaplus",
-                    "io.github.saycm.huyaplus.AppDetailActivity");
+    private void hookMineEntry(ClassLoader loader) {
+        hookMineNavigation();
+        if (prefs != null) {
             try {
-                Object host = context;
-                while (host instanceof ContextWrapper && !(host instanceof Activity)) {
-                    host = ((ContextWrapper) host).getBaseContext();
-                }
-                if (host instanceof Activity) {
-                    Bundle catalog = new Bundle();
-                    for (Map.Entry<String, ?> item :
-                            context.getSharedPreferences(LiveMenu.CATALOG, Context.MODE_PRIVATE).getAll().entrySet()) {
-                        if (item.getValue() instanceof String) {
-                            catalog.putString(item.getKey(), (String) item.getValue());
-                        }
-                    }
-                    intent.putExtra(LiveMenu.CATALOG, catalog);
-                    ((Activity) host).startActivityForResult(intent, 0);
-                } else {
-                    context.startActivity(intent);
-                }
-            } catch (android.content.ActivityNotFoundException | SecurityException failure) {
-                Toast.makeText(context, "无法打开虎牙 Plus 设置", Toast.LENGTH_SHORT).show();
+                prefs.registerOnSharedPreferenceChangeListener(minePreferencesListener);
+            } catch (RuntimeException | LinkageError failure) {
                 logFailure(failure);
             }
-        });
-        list.addView(entry, list.indexOfChild(panel) + 1,
-                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        for (String callback : new String[]{"onViewCreated", "onResume", "onVisibleToUser", "refreshModuleList"}) {
+            try {
+                Class<?> page = loader.loadClass("com.duowan.kiwi.my.MyRecordNew");
+                Method method = "onViewCreated".equals(callback)
+                        ? page.getDeclaredMethod(callback, View.class, Bundle.class)
+                        : page.getDeclaredMethod(callback);
+                trackedHook(method).intercept(chain -> {
+                    Map<String, Boolean> rendered = "refreshModuleList".equals(callback) ? mineSnapshot() : null;
+                    Object result = chain.proceed();
+                    try {
+                        Object hostPage = chain.getThisObject();
+                        View root = "onViewCreated".equals(callback) ? (View) chain.getArg(0)
+                                : (View) page.getMethod("getView").invoke(chain.getThisObject());
+                        if (root != null) root.post(() -> {
+                            if (!root.isAttachedToWindow()) return;
+                            try {
+                                if (!"refreshModuleList".equals(callback) && root.isShown()) {
+                                    mineNavigationRoot = new WeakReference<>(root);
+                                    minePage = new WeakReference<>(hostPage);
+                                }
+                                if (observedMineRoots.add(root)) {
+                                    WeakReference<View> reference = new WeakReference<>(root);
+                                    ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
+                                        View attached = reference.get();
+                                        if (attached != null && attached.isAttachedToWindow()) updateMineCards(attached);
+                                    };
+                                    root.getViewTreeObserver().addOnGlobalLayoutListener(layout);
+                                    root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                                        private ViewTreeObserver observer = root.getViewTreeObserver();
+
+                                        @Override public void onViewAttachedToWindow(View view) {
+                                            observer = view.getViewTreeObserver();
+                                            observer.addOnGlobalLayoutListener(layout);
+                                            if (mineNavigationRoot.get() == view) requestMineRefresh();
+                                        }
+
+                                        @Override public void onViewDetachedFromWindow(View view) {
+                                            if (observer != null && observer.isAlive()) {
+                                                observer.removeOnGlobalLayoutListener(layout);
+                                            }
+                                            observer = null;
+                                        }
+                                    });
+                                }
+                                updateMinePage(hostPage, root, rendered);
+                            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                                logFailure(failure);
+                            }
+                        });
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                        logFailure(failure);
+                    }
+                    return result;
+                });
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                logFailure(failure);
+            }
+        }
+    }
+
+    private void hookMineNavigation() {
+        try {
+            Method click = View.class.getDeclaredMethod("performClick");
+            trackedHook(click).intercept(chain -> {
+                View root = mineNavigationRoot.get();
+                View clicked = (View) chain.getThisObject();
+                boolean inside = false;
+                if (root != null && root.isAttachedToWindow() && root.isShown()) {
+                    for (View current = clicked; current != null;) {
+                        if (current == root) { inside = true; break; }
+                        ViewParent parent = current.getParent();
+                        current = parent instanceof View ? (View) parent : null;
+                    }
+                }
+                if (!inside || !(root.getContext() instanceof Activity)) return chain.proceed();
+                Activity previous = mineClickActivity.get();
+                mineClickActivity.set((Activity) root.getContext());
+                try { return chain.proceed(); }
+                finally {
+                    if (previous == null) mineClickActivity.remove();
+                    else mineClickActivity.set(previous);
+                }
+            });
+            Method launch = Activity.class.getDeclaredMethod("startActivityForResult", Intent.class, int.class, Bundle.class);
+            trackedHook(launch).intercept(chain -> {
+                Intent intent = (Intent) chain.getArg(0);
+                ComponentName target = intent == null ? null : intent.getComponent();
+                Activity source = (Activity) chain.getThisObject();
+                if (target == null || !TARGET_PACKAGE.equals(target.getPackageName())
+                        || (!VideoCoinAutomation.isSecondaryVideo(source)
+                        && !BackgroundGameDisplay.isSecondaryGameActivity(source))) return chain.proceed();
+                Activity foreground = mineClickActivity.get();
+                if (foreground == null && !"com.duowan.biz.subscribe.impl.tab.SingleSubscribe".equals(target.getClassName())) {
+                    return chain.proceed();
+                }
+                View root = mineNavigationRoot.get();
+                if (root == null || !root.isAttachedToWindow() || !root.isShown()
+                        || !(root.getContext() instanceof Activity)) return chain.proceed();
+                if (foreground == null) foreground = (Activity) root.getContext();
+                if (foreground.isFinishing() || foreground.isDestroyed()) return chain.proceed();
+                foreground.startActivityForResult(intent, (Integer) chain.getArg(1), (Bundle) chain.getArg(2));
+                logInfo("mine shortcut navigation returned from background session to visible Mine");
+                return null;
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            logFailure(failure);
+        }
+    }
+
+    private Map<String, Boolean> mineSnapshot() {
+        Map<String, Boolean> snapshot = new LinkedHashMap<>();
+        if (prefs != null) {
+            for (GlassSettings.MineEntry entry : GlassSettings.MineEntry.values()) {
+                snapshot.put(entry.key, prefs.getBoolean(entry.key, false));
+            }
+            for (GlassSettings.MineCard card : GlassSettings.MineCard.values()) {
+                snapshot.put(card.key, prefs.getBoolean(card.key, false));
+            }
+        }
+        return snapshot;
+    }
+
+    private void requestMineRefresh() {
+        if (!mineRefreshQueued.compareAndSet(false, true)) return;
+        if (!getMainHandler().post(() -> {
+            mineRefreshQueued.set(false);
+            View root = mineNavigationRoot.get();
+            Object page = minePage.get();
+            if (root == null || page == null || !root.isAttachedToWindow()) return;
+            try {
+                updateMinePage(page, root, null);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                logFailure(failure);
+            }
+        })) mineRefreshQueued.set(false);
+    }
+
+    private void updateMinePage(Object page, View root, Map<String, Boolean> rendered) throws ReflectiveOperationException {
+        Map<String, Boolean> current = mineSnapshot();
+        Map<String, Boolean> previous = rendered == null ? mineSnapshots.get(root) : rendered;
+        if (previous != null && !previous.equals(current)) {
+            Method refresh = page.getClass().getDeclaredMethod("refreshModuleList");
+            refresh.setAccessible(true);
+            refresh.invoke(page);
+            logInfo("mine grid rebuilt after visibility preferences changed");
+        }
+        mineSnapshots.put(root, current);
+        updateMineCards(root);
+        addMineEntry(root);
+    }
+
+    private View mineView(View root, String name) {
+        int id = root.getResources().getIdentifier(name, "id", TARGET_PACKAGE);
+        return id == 0 ? null : root.findViewById(id);
+    }
+
+    private void updateMineCards(View root) {
+        if (prefs == null) return;
+        View wallet = mineView(root, "wallet_container");
+        if (wallet != null) setNavigationHidden(wallet, prefs.getBoolean(GlassSettings.MineCard.WALLET.key, false));
+        View task = mineView(root, "single_line_container");
+        View title = task == null ? null : mineView(task, "sl_title");
+        if (title instanceof TextView && "任务中心".contentEquals(((TextView) title).getText())) {
+            setNavigationHidden(task, prefs.getBoolean(GlassSettings.MineCard.TASK_CENTER.key, false));
+        }
+        View modules = mineView(root, "my_tab_modules_list");
+        if (!(modules instanceof ViewGroup)) return;
+        ViewGroup cards = (ViewGroup) modules;
+        for (int index = 0; index < cards.getChildCount(); index++) {
+            View card = cards.getChildAt(index);
+            View heading = mineView(card, "title_view");
+            if (heading instanceof TextView && "我的游戏".contentEquals(((TextView) heading).getText())) {
+                setNavigationHidden(card, prefs.getBoolean(GlassSettings.MineCard.GAMES.key, false));
+            }
+        }
+    }
+
+    private void addMineEntry(View root) {
+        View panel = mineView(root, "user_info_panel");
+        if (panel == null || !(panel.getParent() instanceof LinearLayout)
+                || !(root.getContext() instanceof Activity)) return;
+        LinearLayout list = (LinearLayout) panel.getParent();
+        if (list.getOrientation() != LinearLayout.VERTICAL
+                || list.findViewWithTag(SETTINGS_ENTRY_TAG) != null) return;
+        Activity activity = (Activity) root.getContext();
+        float density = root.getResources().getDisplayMetrics().density;
+        boolean dark = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        LinearLayout entry = new LinearLayout(activity);
+        entry.setTag(SETTINGS_ENTRY_TAG);
+        entry.setOrientation(LinearLayout.HORIZONTAL);
+        entry.setPadding(Math.round(12 * density), 0, Math.round(16 * density), 0);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(dark ? 0xFF202020 : 0xFFFFFFFF);
+        background.setCornerRadius(4 * density);
+        entry.setBackground(background);
+        TextView label = new TextView(activity);
+        label.setText(SETTINGS_ENTRY_TAG);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        label.setTextColor(dark ? 0xFFF0F0F0 : 0xFF222222);
+        label.setGravity(16);
+        entry.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        TextView arrow = new TextView(activity);
+        arrow.setText("›");
+        arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        arrow.setTextColor(0xFF999999);
+        arrow.setGravity(16);
+        entry.addView(arrow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        entry.setOnClickListener(view -> openModuleSettings(activity));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(44 * density));
+        params.leftMargin = params.rightMargin = Math.round(12 * density);
+        params.topMargin = params.bottomMargin = Math.round(8 * density);
+        View reminder = mineView(root, "improve_reminder");
+        int index = reminder != null && reminder.getParent() == list
+                ? list.indexOfChild(reminder) : list.indexOfChild(panel);
+        list.addView(entry, index + 1, params);
+    }
+
+    private void openModuleSettings(Activity activity) {
+        Intent intent = new Intent().setClassName("io.github.saycm.huyaplus",
+                "io.github.saycm.huyaplus.GlassDashboardActivity");
+        try {
+            Bundle catalog = new Bundle();
+            for (Map.Entry<String, ?> item :
+                    activity.getSharedPreferences(LiveMenu.CATALOG, Context.MODE_PRIVATE).getAll().entrySet()) {
+                if (item.getValue() instanceof String) {
+                    catalog.putString(item.getKey(), (String) item.getValue());
+                }
+            }
+            intent.putExtra(LiveMenu.CATALOG, catalog);
+            activity.startActivityForResult(intent, 0);
+        } catch (android.content.ActivityNotFoundException | SecurityException failure) {
+            Toast.makeText(activity, "无法打开虎牙 Plus 设置", Toast.LENGTH_SHORT).show();
+            logFailure(failure);
+        }
     }
 
     private Object filterNativeMineModule(Object module) {
@@ -982,14 +1199,24 @@ public final class HuyaCompatEntry extends XposedModule {
             List<?> primary = mineRows(field(module, "vItems"));
             List<?> bottom = mineRows(field(module, "vBottomItems"));
             List<?> keptPrimary = filterMineRows(primary, group, false);
-            List<?> keptBottom = filterMineRows(bottom, group, false);
-            if (primary == keptPrimary && bottom == keptBottom) return module;
-            if (keptPrimary.isEmpty() && keptBottom.isEmpty()
-                    && field(module, "tLeftItem") == null
-                    && field(module, "tGamePlayInfoModule") == null) return null;
+            if (primary == keptPrimary) return module;
+            int template = module.getClass().getField("iTemplateType").getInt(module);
+            boolean leftContent = mineHasSpecialContent(field(module, "tLeftItem"));
+            boolean gameplayContent = mineHasSpecialContent(field(module, "tGamePlayInfoModule"));
+            if ((template != 4 && (leftContent || gameplayContent))
+                    || !Arrays.asList(0, 1, 3, 4, 6, 7, 8).contains(template)) {
+                logInfo("mine filtering skipped: native template=" + template
+                        + " leftContent=" + leftContent + " gameplayContent=" + gameplayContent);
+                return module;
+            }
+            logInfo("mine entries filtered: native template=" + template
+                    + " remaining=" + keptPrimary.size());
+            if (keptPrimary.isEmpty() && bottom.isEmpty() && !leftContent && !gameplayContent) return null;
             Object filtered = copyMineModel(module);
-            if (primary != keptPrimary) module.getClass().getField("vItems").set(filtered, keptPrimary);
-            if (bottom != keptBottom) module.getClass().getField("vBottomItems").set(filtered, keptBottom);
+            // Bottom scroll entries have a distinct host type and click handler.
+            module.getClass().getField("vItems").set(filtered, keptPrimary);
+            module.getClass().getField("vBottomItems").set(filtered, new ArrayList<>(bottom));
+            module.getClass().getField("iTemplateType").setInt(filtered, template == 4 ? 4 : 0);
             return filtered;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             logFailure(failure);
@@ -998,9 +1225,7 @@ public final class HuyaCompatEntry extends XposedModule {
     }
 
     private Object filterLizardMineModule(Object module) {
-        if (prefs == null || text(field(module, "sTemplateUrl")).trim().endsWith("MyTabSevenModule")) {
-            return module;
-        }
+        if (prefs == null) return module;
         Object data = field(module, "tData");
         Object payload = field(data, "mpObject");
         if (!(payload instanceof Map)) return module;
@@ -1013,7 +1238,33 @@ public final class HuyaCompatEntry extends XposedModule {
             List<?> primary = mineRows(field(items, "vArray"));
             List<?> kept = filterMineRows(primary, group, true);
             if (primary == kept) return module;
-            if (kept.isEmpty()) return null;
+            String template = text(field(module, "sTemplateUrl")).trim();
+            String query = URI.create(template).getRawQuery();
+            String templateName = "";
+            int templateNameOffset = template.indexOf('?') + 1;
+            if (query != null) {
+                for (String parameter : query.split("&")) {
+                    if (parameter.startsWith("_name=")) {
+                        templateName = parameter.substring(6);
+                        templateNameOffset += 6;
+                        break;
+                    }
+                    templateNameOffset += parameter.length() + 1;
+                }
+            }
+            if ("MyTabSevenModule".equals(templateName)) return module;
+            if (!"MyTabNewFourEachLineModule".equals(templateName)
+                    && !"MyTabNewFourAndTwoModule".equals(templateName)
+                    && !"MyTabNewFourOrFiveModule".equals(templateName)
+                    && !"MyTabNewFiveEachLineModule".equals(templateName)) {
+                logInfo("mine filtering skipped: Lizard group=" + group + " template=" + templateName);
+                return module;
+            }
+            if (kept.isEmpty()) {
+                logInfo("mine entries filtered: Lizard group=" + group
+                        + " template=" + templateName + " remaining=0");
+                return null;
+            }
             Object copiedItems = copyMineModel(items);
             items.getClass().getField("vArray").set(copiedItems, kept);
             Map<Object, Object> copiedValues = new LinkedHashMap<>(values);
@@ -1022,6 +1273,11 @@ public final class HuyaCompatEntry extends XposedModule {
             data.getClass().getField("mpObject").set(copiedData, copiedValues);
             Object filtered = copyMineModel(module);
             module.getClass().getField("tData").set(filtered, copiedData);
+            module.getClass().getField("sTemplateUrl").set(filtered,
+                    template.substring(0, templateNameOffset) + "MyTabNewFourEachLineModule"
+                            + template.substring(templateNameOffset + templateName.length()));
+            logInfo("mine entries filtered: Lizard group=" + group
+                    + " template=" + templateName + " remaining=" + kept.size());
             return filtered;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             logFailure(failure);
@@ -1051,6 +1307,30 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private static List<?> mineRows(Object rows) {
         return rows instanceof List ? (List<?>) rows : Collections.emptyList();
+    }
+
+    private static boolean mineHasSpecialContent(Object value) throws ReflectiveOperationException {
+        if (value == null) return false;
+        String[] keys;
+        switch (value.getClass().getName()) {
+            case "com.duowan.HUYA.MyTabLeftItem":
+                keys = new String[]{"sTitle", "sIcon", "sDarkIcon", "sAction"};
+                break;
+            case "com.duowan.HUYA.GamePlayInfoModule":
+                keys = new String[]{"vGamePlayInfo", "sHuyaAction", "mpExtInfo"};
+                break;
+            default:
+                return true;
+        }
+        for (String key : keys) {
+            Object content = value.getClass().getField(key).get(value);
+            if (content == null) continue;
+            if (content instanceof String && ((String) content).trim().isEmpty()) continue;
+            if (content instanceof List && ((List<?>) content).isEmpty()) continue;
+            if (content instanceof Map && ((Map<?, ?>) content).isEmpty()) continue;
+            return true;
+        }
+        return false;
     }
 
     private static String mineDynamicId(Object value) {
@@ -1144,9 +1424,24 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private void hookSwipeRoomQuality(ClassLoader loader, Class<?> channelType)
             throws ReflectiveOperationException {
-        String livePackage = "com.duowan.kiwi.universal.item.live.";
-        Class<?> binder = loader.loadClass(livePackage + "UniversalRoomItemViewBinder");
-        Class<?> holder = loader.loadClass(livePackage + "UniversalRoomItemViewHolder");
+        Class<?> binder = null;
+        Class<?> holder = null;
+        for (String livePackage : new String[]{
+                "com.duowan.kiwi.liveroomslide.item.live.",
+                "com.duowan.kiwi.universal.item.live."}) {
+            try {
+                binder = loader.loadClass(livePackage + "UniversalRoomItemViewBinder");
+                holder = loader.loadClass(livePackage + "UniversalRoomItemViewHolder");
+                break;
+            } catch (ClassNotFoundException missing) {
+                binder = null;
+                holder = null;
+            }
+        }
+        if (binder == null || holder == null) {
+            throw new ClassNotFoundException(
+                    "UniversalRoomItemViewBinder/UniversalRoomItemViewHolder");
+        }
         Class<?> item = loader.loadClass("com.duowan.HUYA.UserRecItem");
         Method enter = binder.getDeclaredMethod("onPageEnter", int.class, holder, item, boolean.class);
         trackedHook(enter).intercept(chain -> {
@@ -1608,31 +1903,41 @@ public final class HuyaCompatEntry extends XposedModule {
                 });
                 logInfo("hooked recommendation ad injection");
             }
-            Method insertGrid = type.getDeclaredMethod("o0", List.class,
-                    classLoader.loadClass("com.duowan.HUYA.MHotRecTheme"), Map.class);
-            if (insertGrid != null) {
-                trackedHook(insertGrid).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
-                    Object result = chain.proceed();
-                    Object output = chain.getArg(0);
-                    if (!(output instanceof List)) {
-                        return result;
-                    }
-                    List<?> items = (List<?>) output;
-                    int removed = 0;
-                    for (int index = items.size() - 1; index >= 0; index--) {
-                        if (isAdLineItem(items.get(index))) {
-                            items.remove(index);
-                            removed++;
-                        }
-                    }
-                    if (removed > 0) {
-                        logInfo("filtered " + removed
-                                + " ads after recommendation grid insertion");
-                    }
-                    return result;
-                });
-                logInfo("hooked recommendation grid insertion");
+            Class<?> themeType = classLoader.loadClass("com.duowan.HUYA.MHotRecTheme");
+            Method insertGrid = null;
+            for (String name : new String[]{"n0", "o0"}) {
+                try {
+                    insertGrid = type.getDeclaredMethod(name, List.class, themeType, Map.class);
+                    break;
+                } catch (NoSuchMethodException missing) {
+                    continue;
+                }
             }
+            if (insertGrid == null) {
+                throw new NoSuchMethodException(
+                        type.getName() + ".n0/o0(List,MHotRecTheme,Map)");
+            }
+            trackedHook(insertGrid).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
+                Object result = chain.proceed();
+                Object output = chain.getArg(0);
+                if (!(output instanceof List)) {
+                    return result;
+                }
+                List<?> items = (List<?>) output;
+                int removed = 0;
+                for (int index = items.size() - 1; index >= 0; index--) {
+                    if (isAdLineItem(items.get(index))) {
+                        items.remove(index);
+                        removed++;
+                    }
+                }
+                if (removed > 0) {
+                    logInfo("filtered " + removed
+                            + " ads after recommendation grid insertion");
+                }
+                return result;
+            });
+            logInfo("hooked recommendation grid insertion");
         } catch (Throwable throwable) {
             logFailure(throwable);
         }
@@ -1720,9 +2025,16 @@ public final class HuyaCompatEntry extends XposedModule {
 
     private void hookNativeLiveAdFloat(ClassLoader loader) {
         try {
-            Class<?> type = loader.loadClass("com.duowan.kiwi.livead.impl.adfloat.module.RevenueModule");
+            Class<?> type;
+            Class<?> ad;
+            try {
+                type = loader.loadClass("com.duowan.kiwi.livead.impl.adfloat.module.RevenueModule");
+                ad = loader.loadClass("com.duowan.kiwi.livead.api.adfloat.data.Advertisement");
+            } catch (ClassNotFoundException missing) {
+                type = loader.loadClass("com.duowan.kiwi.adlivefloat.impl.module.AdLiveFloatModule");
+                ad = loader.loadClass("com.duowan.kiwi.adlivefloat.api.data.Advertisement");
+            }
             Class<?> liveAd = loader.loadClass("com.duowan.HUYA.LiveRoomAdvertise");
-            Class<?> ad = loader.loadClass("com.duowan.kiwi.livead.api.adfloat.data.Advertisement");
             Method display = type.getDeclaredMethod("displayAdByMethod", liveAd, ad, long.class, Map.class);
             trackedHook(display).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
                 logInfo("blocked native live-room floating promotion");
@@ -1959,13 +2271,18 @@ public final class HuyaCompatEntry extends XposedModule {
         } catch (Throwable failure) {
             logFailure(failure);
         }
-        try {
-            Class<?> type = classLoader.loadClass(
-                    "com.duowan.kiwi.livead.impl.adfloat.view.livereward.HyLiveRewardFloatViewV2");
-            hookRewardEntry(type);
-            logInfo("hooked live-room reward float");
-        } catch (Throwable failure) {
-            logFailure(failure);
+        for (String name : LIVE_REWARD_FLOAT_CLASSES) {
+            try {
+                Class<?> type = classLoader.loadClass(name);
+                hookRewardEntry(type);
+                logInfo("hooked live-room reward float " + name);
+                break;
+            } catch (ClassNotFoundException missing) {
+                // Try the class location used by the other supported Huya version.
+            } catch (Throwable failure) {
+                logFailure(failure);
+                break;
+            }
         }
     }
 
@@ -2097,13 +2414,26 @@ public final class HuyaCompatEntry extends XposedModule {
     private void hookLandscapeRightSidebar(ClassLoader classLoader) {
         hookLandscapeSidebarChild(classLoader,
                 "com.duowan.kiwi.interaction.impl.view.ComponentNavigationV2");
-        hookLandscapeSidebarChild(classLoader,
-                "com.duowan.kiwi.livead.impl.adfloat.view.livereward.HyLiveRewardFloatViewV2");
+        for (String name : LIVE_REWARD_FLOAT_CLASSES) {
+            try {
+                hookLandscapeSidebarView(classLoader.loadClass(name));
+                break;
+            } catch (ClassNotFoundException missing) {
+                continue;
+            }
+        }
     }
 
     private void hookLandscapeSidebarChild(ClassLoader classLoader, String className) {
         try {
-            Class<?> type = classLoader.loadClass(className);
+            hookLandscapeSidebarView(classLoader.loadClass(className));
+        } catch (Throwable failure) {
+            logFailure(failure);
+        }
+    }
+
+    private void hookLandscapeSidebarView(Class<?> type) {
+        try {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 trackedHook(constructor).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
                     Object result = chain.proceed();
@@ -2132,7 +2462,7 @@ public final class HuyaCompatEntry extends XposedModule {
                     return result;
                 });
             }
-            logInfo("hooked landscape right sidebar " + className);
+            logInfo("hooked landscape right sidebar " + type.getName());
         } catch (Throwable failure) {
             logFailure(failure);
         }
@@ -2400,16 +2730,24 @@ public final class HuyaCompatEntry extends XposedModule {
     }
 
     private void hookStartupGuide(ClassLoader classLoader) {
-        try {
-            Class<?> type = classLoader.loadClass("ryxq.uzb");
-            Method setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
-            Method shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
-            trackedHook(setVisibility).intercept(chain -> chain.proceed(new Object[]{false}));
-            trackedHook(shouldShow).intercept(chain -> false);
-            logInfo("hooked startup guide display");
-        } catch (Throwable failure) {
-            logFailure(failure);
+        ReflectiveOperationException missing = null;
+        for (String name : new String[]{"ryxq.uzb", "ryxq.q2c", "ryxq.n2c"}) {
+            try {
+                Class<?> type = classLoader.loadClass(name);
+                Method setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
+                Method shouldShow = type.getDeclaredMethod("shouldShowGuideDialog");
+                trackedHook(setVisibility).intercept(chain -> chain.proceed(new Object[]{false}));
+                trackedHook(shouldShow).intercept(chain -> false);
+                logInfo("hooked startup guide display " + name);
+                return;
+            } catch (ClassNotFoundException | NoSuchMethodException failure) {
+                missing = failure;
+            } catch (Throwable failure) {
+                logFailure(failure);
+                return;
+            }
         }
+        if (missing != null) logFailure(missing);
     }
 
     private void hookTaskCenterRewards(ClassLoader classLoader) {
@@ -2426,7 +2764,13 @@ public final class HuyaCompatEntry extends XposedModule {
             Class<?> gsonType = classLoader.loadClass("com.google.gson.Gson");
             Object gson = gsonType.getConstructor().newInstance();
             Method toJson = gsonType.getMethod("toJson", Object.class);
-            Class<?> managerType = classLoader.loadClass(AWARD_MANAGER_CLASS);
+            Class<?> managerType;
+            try {
+                managerType = classLoader.loadClass(
+                        "com.duowan.biz.adreward.impl.HyLotteryAdAwardManager");
+            } catch (ClassNotFoundException moved) {
+                managerType = classLoader.loadClass(AWARD_MANAGER_CLASS);
+            }
             Object companion = managerType.getField("Companion").get(null);
             Object manager = companion.getClass().getMethod("getInstance").invoke(companion);
             Class<?> listenerType = classLoader.loadClass(
@@ -2449,9 +2793,22 @@ public final class HuyaCompatEntry extends XposedModule {
                 String extras;
                 try {
                     Object webView = getWebView.invoke(chain.getThisObject());
-                    String url = webView == null ? null
-                            : (String) webView.getClass().getMethod("getUrl").invoke(webView);
+                    String url = webViewUrls.get(webView);
+                    if (url == null && webView != null) {
+                        try {
+                            url = (String) webView.getClass().getMethod("getUrl").invoke(webView);
+                        } catch (Throwable ignored) {
+                            // WebView.getUrl() must run on the main thread. The cached URL
+                            // above is the normal path; this fallback keeps older hosts working.
+                        }
+                    }
                     duration = (Integer) parseInt.invoke(null, params, "adTaskDuration", 0);
+                    logInfo("task-center ad click url=" + url + " task=" + taskId
+                            + " uniq=" + uniqId + " duration=" + duration
+                            + " native=" + parseInt.invoke(null, params, "adTaskCalcUseNative", 0)
+                            + " click=" + parseInt.invoke(null, params, "adTaskRewardClickCheck", 0)
+                            + " req=" + parseInt.invoke(null, params, "adTaskRewardReqType", 0)
+                            + " notify=" + parseInt.invoke(null, params, "adTaskRewardedNotify", 0));
                     if (!isEnabled(GlassSettings.KEY_REWARDS)
                             || url == null || !TASK_CENTER_URL.equals(url.split("[?#]", 2)[0])
                             || !Boolean.TRUE.equals(parseBoolean.invoke(
@@ -2524,14 +2881,44 @@ public final class HuyaCompatEntry extends XposedModule {
                 return null;
             });
             logInfo("hooked task-center timed rewards after click validation");
+            Method clickAd = findMethod(type, "clickAd", 2);
+            if (clickAd != null) {
+                trackedHook(clickAd).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
+                    Object params = chain.getArg(0);
+                    logInfo("HYWebAd.clickAd task=" + readAdId(params, "adTaskId")
+                            + " uniq=" + readAdId(params, "adTaskUniqId")
+                            + " duration=" + parseInt.invoke(null, params, "adTaskDuration", 0)
+                            + " click=" + parseInt.invoke(null, params, "adTaskRewardClickCheck", 0)
+                            + " req=" + parseInt.invoke(null, params, "adTaskRewardReqType", 0)
+                            + " notify=" + parseInt.invoke(null, params, "adTaskRewardedNotify", 0));
+                    return chain.proceed();
+                });
+                logInfo("hooked HYWebAd.clickAd/2");
+            }
         } catch (Throwable failure) {
             logFailure(failure);
         }
     }
 
     private void hookAmsReward(ClassLoader classLoader) {
+        Class<?> helper = null;
+        for (String name : new String[]{
+                AMS_HELPER_CLASS,
+                "com.duowan.kiwi.ad.helper.AmsAdHelper"}) {
+            try {
+                helper = classLoader.loadClass(name);
+                break;
+            } catch (ClassNotFoundException missing) {
+                // 13.5.x keeps the helper under the legacy package.
+            }
+        }
+        if (helper == null) {
+            Log.w(TAG, "AmsAdHelper not found");
+            logFailure(new ClassNotFoundException(AMS_HELPER_CLASS));
+            return;
+        }
         try {
-            Class<?> type = classLoader.loadClass(AMS_HELPER_CLASS);
+            Class<?> type = helper;
             Method request = findMethod(type, "onCallAmsRewardAd", 6);
             if (request == null) {
                 Log.w(TAG, "onCallAmsRewardAd not found");
@@ -2552,7 +2939,7 @@ public final class HuyaCompatEntry extends XposedModule {
                 Log.i(TAG, "skipped AMS rewarded video on user click #" + requestId);
                 return null;
             });
-            logInfo("hooked " + AMS_HELPER_CLASS + ".onCallAmsRewardAd/6");
+            logInfo("hooked " + type.getName() + ".onCallAmsRewardAd/6");
         } catch (Throwable throwable) {
             Log.w(TAG, "AMS init failed", throwable);
             logFailure(throwable);

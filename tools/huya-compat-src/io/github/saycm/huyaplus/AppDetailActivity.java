@@ -8,15 +8,19 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.ViewAnimator;
 
 import java.util.Map;
 
 public final class AppDetailActivity extends Activity {
+    static final String TAB = "settings_tab";
     private static final String PENDING_PREFIX = "detail_pending/";
     private static final int[] QUALITY_BITRATES = {
             -1, 500, 2000, LiveQuality.BLUE_RAY
@@ -44,10 +48,21 @@ public final class AppDetailActivity extends Activity {
         setContentView(R.layout.activity_app_detail);
         SystemBarInsets.apply(findViewById(android.R.id.content));
         hookStatus = (TextView) findViewById(R.id.hook_status_detail);
+        findViewById(R.id.app_avatar).setClipToOutline(true);
+        RadioGroup sections = findViewById(R.id.sections);
+        ViewAnimator pages = findViewById(R.id.pages);
+        sections.setOnCheckedChangeListener((group, checkedId) -> {
+            int index = group.indexOfChild(group.findViewById(checkedId));
+            if (index >= 0) pages.setDisplayedChild(index);
+        });
+        int tab = getIntent().getIntExtra(TAB, R.id.tab_general);
+        sections.check(sections.indexOfChild(sections.findViewById(tab)) < 0 ? R.id.tab_general : tab);
 
         findViewById(R.id.detail_back).setOnClickListener(view -> finish());
         findViewById(R.id.action_mine_settings).setOnClickListener(view ->
                 startActivity(new Intent(this, MineSettingsActivity.class)));
+        findViewById(R.id.module_preferences_entry).setOnClickListener(view ->
+                startActivity(new Intent(this, ModulePreferencesActivity.class)));
         findViewById(R.id.action_navigation_settings).setOnClickListener(view ->
                 startActivity(new Intent(this, MineSettingsActivity.class)
                         .putExtra(MineSettingsActivity.SHOW_NAVIGATION, true)));
@@ -127,6 +142,7 @@ public final class AppDetailActivity extends Activity {
 
     private void bindSwitch(int id, String key) {
         Switch toggle = (Switch) findViewById(id);
+        ((View) toggle.getParent()).setOnClickListener(view -> toggle.performClick());
         toggle.setChecked(prefs.getBoolean(key, GlassSettings.defaultEnabled(key)));
         toggle.setOnCheckedChangeListener((button, checked) -> {
             if (syncing) return;

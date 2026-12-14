@@ -46,7 +46,10 @@ final class ReservationTaskRunner {
 
     private void queryLegacy(boolean afterSign) {
         send("webActUI", "getUserContinueSignAwards", new TaskWire.Struct().field(1, 1289), (body, code) -> {
-            if (code != 0 || !validLegacy(body)) {
+            if (code != 0) {
+                stop("结果未确认", "旧版预约查询失败：" + TaskWire.requestFailure(code)); return;
+            }
+            if (!validLegacy(body)) {
                 validation("legacy-query", code, body, 0, 3, 4, 5, 6, 7, 8);
                 stop("结果未确认", "旧版预约查询失败或字段不匹配，未继续提交"); return;
             }
@@ -81,7 +84,10 @@ final class ReservationTaskRunner {
 
     private void queryNew(String operation, boolean receiptValid, long expectedCenter) {
         send("wupui", "getGoldCoinReserveStatus", request(), (body, code) -> {
-            if (code != 0 || !validNew(body)) {
+            if (code != 0) {
+                stop("结果未确认", "预约状态查询失败：" + TaskWire.requestFailure(code)); return;
+            }
+            if (!validNew(body)) {
                 validation("reserve-query", code, body, 0, 1, 2, 3, 4, 5);
                 stop("结果未确认", "预约状态返回异常、未知状态或字段缺失，未继续提交"); return;
             }

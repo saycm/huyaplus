@@ -6,7 +6,13 @@ final class HuyaComponents {
     private HuyaComponents() {}
 
     static Object get(ClassLoader loader, Class<?> type) throws ReflectiveOperationException {
-        Method lookup = loader.loadClass("ryxq.axa").getDeclaredMethod("i", Class.class);
-        return lookup.invoke(null, type);
+        for (String name : new String[]{"ryxq.axa", "ryxq.sza", "ryxq.pza"}) {
+            try {
+                Method lookup = loader.loadClass(name).getDeclaredMethod("i", Class.class);
+                return lookup.invoke(null, type);
+            } catch (ClassNotFoundException | NoSuchMethodException missing) {
+            }
+        }
+        throw new NoSuchMethodException("component registry");
     }
 }

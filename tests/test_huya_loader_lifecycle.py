@@ -42,6 +42,7 @@ public class Context {
  public static final int MODE_PRIVATE=0,RECEIVER_EXPORTED=2;
  public Context getApplicationContext(){return this;}
  public ClassLoader getClassLoader(){return getClass().getClassLoader();}
+ public String getPackageCodePath(){return "base.apk";}
  public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}
  public android.content.res.Resources getResources(){return null;}
  public ContentResolver getContentResolver(){return new ContentResolver();}
@@ -60,9 +61,11 @@ public class Activity extends android.content.Context {
  public void onResume(){resumes++;}
  public void onPause(){pauses++;}
  public void startActivityForResult(android.content.Intent intent,int requestCode){}
+ public void startActivityForResult(android.content.Intent intent,int requestCode,android.os.Bundle options){}
  public boolean isFinishing(){return false;}
  public boolean isDestroyed(){return false;}
  public boolean hasWindowFocus(){return true;}
+ public <T extends android.view.View> T findViewById(int id){return null;}
  public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}
  public android.content.Context getApplicationContext(){return null;}
  public android.content.ContentResolver getContentResolver(){
@@ -411,7 +414,8 @@ public final class RootGateTest {
  public static void main(String[] args) throws Throwable {
   XposedModule.rootStatus=args[0];
   if(args.length>1)android.content.pm.PackageManager.huyaVersion="missing".equals(args[1])?null:args[1];
-  boolean supported=args.length==1||"13.5.85".equals(args[1]);
+  boolean supported=args.length==1||"13.5.85".equals(args[1])||"13.6.0".equals(args[1])
+   ||"13.6.1".equals(args[1]);
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -487,6 +491,36 @@ public class Pair<F,S> {
  public final S second;
  public Pair(F first,S second){this.first=first;this.second=second;}
 }
+""",
+    "com/duowan/HUYA/UserRecItem.java": """
+package com.duowan.HUYA;
+public class UserRecItem {
+ public long lUid;
+}
+""",
+    "com/duowan/kiwi/liveroomslide/item/live/UniversalRoomItemViewBinder.java": """
+package com.duowan.kiwi.liveroomslide.item.live;
+public class UniversalRoomItemViewBinder {
+ public java.lang.ref.WeakReference<?> fragment;
+ public void onPageEnter(int index,UniversalRoomItemViewHolder holder,
+   com.duowan.HUYA.UserRecItem item,boolean selected){}
+}
+""",
+    "com/duowan/kiwi/liveroomslide/item/live/UniversalRoomItemViewHolder.java": """
+package com.duowan.kiwi.liveroomslide.item.live;
+public class UniversalRoomItemViewHolder {}
+""",
+    "com/duowan/kiwi/universal/item/live/UniversalRoomItemViewBinder.java": """
+package com.duowan.kiwi.universal.item.live;
+public class UniversalRoomItemViewBinder {
+ public java.lang.ref.WeakReference<?> fragment;
+ public void onPageEnter(int index,UniversalRoomItemViewHolder holder,
+   com.duowan.HUYA.UserRecItem item,boolean selected){}
+}
+""",
+    "com/duowan/kiwi/universal/item/live/UniversalRoomItemViewHolder.java": """
+package com.duowan.kiwi.universal.item.live;
+public class UniversalRoomItemViewHolder {}
 """,
     "DefaultQualityHookTest.java": """
 import android.content.Intent;
@@ -618,6 +652,12 @@ public class DefaultQualityHookTest {
   hook.setAccessible(true);
   hook.invoke(entry,new ClassLoader(getClassLoader()){
    public Class<?> loadClass(String name) throws ClassNotFoundException{
+    if(args.length>1&&"13.5.85".equals(args[1])
+      &&name.startsWith("com.duowan.kiwi.liveroomslide.item.live."))
+     throw new ClassNotFoundException(name);
+    if(args.length>1&&!"13.5.85".equals(args[1])
+      &&name.startsWith("com.duowan.kiwi.universal.item.live."))
+     throw new ClassNotFoundException(name);
     return switch(name){
      case "com.duowan.kiwi.liveroom.ChannelPage" ->
       args[0].startsWith("notice")?NoticePage.class:ChannelPage.class;
@@ -631,11 +671,24 @@ public class DefaultQualityHookTest {
      case "com.duowan.kiwi.player.ILivePlayerComponent" -> PlayerComponent.class;
      case "com.duowan.kiwi.player.ILivePlayerModule" -> PlayerModule.class;
      case "com.duowan.kiwi.player.ILivePlayer" -> Player.class;
-     case "ryxq.axa" -> ComponentRegistry.class;
+     case "ryxq.axa" -> args.length>1&&("13.6.0".equals(args[1])||"13.6.1".equals(args[1]))
+      ?String.class:ComponentRegistry.class;
+     case "ryxq.sza" -> args.length>1&&"13.6.0".equals(args[1])?ComponentRegistry.class:String.class;
+     case "ryxq.pza" -> args.length>1&&"13.6.1".equals(args[1])?ComponentRegistry.class:String.class;
      default -> super.loadClass(name);
     };
    }
   });
+  Field hooksField=XposedModule.class.getDeclaredField("hooks");
+  hooksField.setAccessible(true);
+  Map<?,?> registered=(Map<?,?>)hooksField.get(null);
+  Class<?> expectedBinder=args.length>1&&"13.5.85".equals(args[1])
+   ?com.duowan.kiwi.universal.item.live.UniversalRoomItemViewBinder.class
+   :com.duowan.kiwi.liveroomslide.item.live.UniversalRoomItemViewBinder.class;
+  check(registered.keySet().stream().anyMatch(executable ->
+   executable instanceof Method
+    &&((Method)executable).getDeclaringClass()==expectedBinder),
+   "Swipe-room quality hook missing for "+expectedBinder.getName());
   if("notice".equals(args[0])){
    preference=-1;
    line.rates=List.of(new Rate(8000),new Rate(2000));
@@ -820,7 +873,7 @@ for automation_class in ("DailyAutomation", "TaskLogProvider", "HookStatus", "Li
                          "NativeTaskAutomation", "NativeTaskRunner", "ReservationTaskRunner", "NativeTaskCatalog", "TaskWire", "HuyaTaskClient",
                          "DiceTaskRunner", "DiceTaskCatalog", "DiceMissionRunner", "WelfareSignRunner",
                          "GameTaskCatalog", "GameStartResult", "GameTaskRunner", "RedPacketAutomation", "RedPacketRunner", "RedPacketCatalog", "CumulativeGoldRunner",
-                         "HuyaComponents", "HuyaVersion"):
+                         "HuyaComponents", "HuyaVersion", "HuyaWupTypes"):
     automation_path = f"io/github/saycm/huyaplus/{automation_class}.java"
     SOURCES[automation_path] = (ROOT / "tools/huya-compat-src" / automation_path).read_text(encoding="utf-8")
 SOURCES["io/github/saycm/huyaplus/LiveQuality.java"] = (
@@ -965,7 +1018,8 @@ public class SecondaryGameLifecycleTest {
             module = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
             classpath = os.pathsep.join(map(str, (root, SDK / "platforms/android-36/android.jar")))
             result = subprocess.run([JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", classpath,
-                                     "-d", root, *files, module / "HuyaCompatEntry.java", module / "GlassSettings.java"],
+                                     "-d", root, *files, module / "HuyaCompatEntry.java",
+                                     module / "GlassSettings.java"],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for enabled in ("true", "false", "auto"):
@@ -1039,11 +1093,11 @@ public class SecondaryGameLifecycleTest {
                 text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            root_cases = [(status, version) for version in ("13.5.85",)
+            root_cases = [(status, version) for version in ("13.6.1", "13.6.0", "13.5.85")
                           for status in ("granted", "denied", "missing", "unavailable")]
             root_cases += [("granted", version)
-                           for version in ("13.5.44", "13.5.61", "13.5.62", "13.5.63",
-                                           "13.5.64", "13.5.80", "13.5.82", "missing")]
+                           for version in ("13.5.44", "13.5.58", "13.5.61", "13.5.62", "13.5.63",
+                                           "13.5.64", "13.5.80", "13.5.82", "13.6.1.0", "missing")]
             for status, version in root_cases:
                 with self.subTest(root=status, version=version):
                     result = subprocess.run(
@@ -1083,7 +1137,7 @@ public class SecondaryGameLifecycleTest {
             quality_cases = [(case,) for case in (
                 "retry", "switch-error", "enabled-and-fallback", "manual-no-op", "bounded", "stale", "manual", "follow",
                 "notice", "notice-original", "swipe-ready")]
-            quality_cases += [("retry", "13.5.85")]
+            quality_cases += [("retry", "13.5.85"), ("retry", "13.6.0"), ("retry", "13.6.1")]
             for case in quality_cases:
                 with self.subTest(quality=case):
                     result = subprocess.run(

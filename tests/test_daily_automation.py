@@ -70,6 +70,7 @@ public class Handler {
 import java.util.*;import android.os.Bundle;import android.net.Uri;
 public class ContentResolver {
  public static boolean blocked;
+ public static volatile int importedTasks;
  public static boolean delaySync;
  public static final java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1);
  public static final java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
@@ -83,6 +84,7 @@ public class ContentResolver {
   if(delaySync){entered.countDown();try{release.await();}catch(InterruptedException e){throw new RuntimeException(e);}}
   if(blocked)throw new IllegalStateException("Module process must remain stopped");
   Bundle result=new Bundle();
+  if("import_tasks".equals(method))importedTasks=row.getParcelableArrayList("tasks").size();
   if("import".equals(method)&&row!=null){
    if(nullImport)return null;
    imports++;
@@ -105,6 +107,7 @@ public class Context {
  public android.content.res.Resources getResources(){return null;}
  public SharedPreferences getSharedPreferences(String name,int mode){return null;}
  public ClassLoader getClassLoader(){return getClass().getClassLoader();}
+ public String getPackageCodePath(){return "base.apk";}
  public void startActivity(Intent intent){}
  public Intent registerReceiver(BroadcastReceiver value,IntentFilter filter){receiver=value;return null;}
  public Intent registerReceiver(BroadcastReceiver value,IntentFilter filter,int flags){receiver=value;return null;}
@@ -117,6 +120,7 @@ public abstract class BroadcastReceiver {public abstract void onReceive(Context 
 public class Intent {private final String action;public Intent(String action){this.action=action;}
  public Intent(){this(null);}
  public Intent setClassName(String packageName,String className){return this;}
+ public ComponentName getComponent(){return null;}
  public Intent putExtra(String key,android.os.Bundle value){return this;}
  public String getAction(){return action;}}
 ''',
@@ -143,7 +147,10 @@ final class LocalTaskStore {
   claim(key);claim(owner);claim("dice-grain-started/"+day);return true;
  }
  void release(String key){ContentResolver.claims.remove(key);}
- void selectTaskScope(String scope){taskScopes.add(scope);}
+ String selectedScope="";
+ boolean hasTaskRows,changeScopeWhileReading;
+ void selectTaskScope(String scope){selectedScope=scope;taskScopes.add(scope);}
+ String taskScope(){return selectedScope;}
  List<AutomationRules.GrainPart> diceGrainPlan(String day){return giftPlans.get(day);}
  List<AutomationRules.GrainPart> saveDiceGrainPlan(String day,List<AutomationRules.GrainPart> plan){
   return giftPlans.computeIfAbsent(day,key->plan);
@@ -162,7 +169,12 @@ final class LocalTaskStore {
   return pending;
  }
  void acknowledgeEvents(long id){acknowledged=Math.max(acknowledged,id);}
- ArrayList<Bundle> tasks(String scope){return new ArrayList<>();}
+ ArrayList<Bundle> tasks(String scope){
+  ArrayList<Bundle> rows=new ArrayList<>();
+  if(scope.equals(selectedScope)&&hasTaskRows){Bundle row=new Bundle();row.putString("key","user/1");rows.add(row);}
+  if(changeScopeWhileReading)selectedScope="222/new-day";
+  return rows;
+ }
 }
 ''',
     "com/duowan/taf/jce/JceStruct.java": '''package com.duowan.taf.jce;public class JceStruct {}
@@ -287,6 +299,8 @@ public class InputBarWupFunction {
 import ryxq.TestServer;
 final class HuyaTaskClient {
  HuyaTaskClient(ClassLoader loader){}
+ HuyaTaskClient(ClassLoader loader,java.util.function.Consumer<String> diagnostic){}
+ static String failureSummary(Throwable failure){return failure.getClass().getSimpleName();}
  long loggedInUid() throws ReflectiveOperationException{return ryxq.axa.uid;}
  boolean notificationEnabled(Object context)throws ReflectiveOperationException{return false;}
  void claimDiceVideo(long account,String action,java.util.function.BooleanSupplier enabled,
@@ -369,6 +383,28 @@ public class DailyEngineTest {
   ClassLoader loader=DailyEngineTest.class.getClassLoader();
 
   DailyAutomation engine=new DailyAutomation(module,prefs,loader);
+  if("sync-rollover".equals(args[0])||"sync-scope-race".equals(args[0])){
+   LocalTaskStore journal=new LocalTaskStore(context);
+   Field contextField=DailyAutomation.class.getDeclaredField("context");contextField.setAccessible(true);contextField.set(engine,context);
+   Field storeField=DailyAutomation.class.getDeclaredField("store");storeField.setAccessible(true);storeField.set(engine,journal);
+   Field scopeField=DailyAutomation.class.getDeclaredField("taskSnapshotScope");scopeField.setAccessible(true);scopeField.set(engine,"111/old-day");
+   journal.selectTaskScope("111/new-day");journal.hasTaskRows=true;
+   journal.changeScopeWhileReading="sync-scope-race".equals(args[0]);
+   Field dirty=DailyAutomation.class.getDeclaredField("logsDirty");dirty.setAccessible(true);
+   ((java.util.concurrent.atomic.AtomicBoolean)dirty.get(engine)).set(true);
+   Method sync=DailyAutomation.class.getDeclaredMethod("syncLogs");sync.setAccessible(true);sync.invoke(engine);
+   int expected=journal.changeScopeWhileReading?0:1;
+   if(ContentResolver.importedTasks!=expected)throw new AssertionError("wrong scope imported rows="+ContentResolver.importedTasks);
+   return;
+  }
+  if("callback-diagnostic".equals(args[0])){
+   Method response=HuyaWupTypes.responseDelivery(loader);
+   Method error=HuyaWupTypes.errorDelivery(loader);
+   if(!"onResponse".equals(response.getName())||!"onError".equals(error.getName()))
+    throw new AssertionError("callback fallback changed");
+   if(TestServer.lists!=0||TestServer.signs!=0)throw new AssertionError("diagnostics executed tasks");
+   return;
+  }
   if(args[0].startsWith("manual-video")){
    NativeTaskAutomation tasks=new NativeTaskAutomation(module,prefs,loader,new LocalTaskStore(context),engine);
    tasks.onActivity(context);VideoCoinAutomation.hold=true;
@@ -610,12 +646,12 @@ class DailyAutomationTest(unittest.TestCase):
                 capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            for case in ("manual-video", "manual-video-logout", "pending-account-after-badges", "parallel-gift-video", "parallel-badges-video", "legacy-claim", "timeout", "success", "current-version", "disabled", "logout", "module-stopped", "auto-sync",
+            for case in ("sync-rollover", "sync-scope-race", "manual-video", "manual-video-logout", "pending-account-after-badges", "parallel-gift-video", "parallel-badges-video", "legacy-claim", "timeout", "success", "current-version", "disabled", "logout", "module-stopped", "auto-sync",
                          "malformed-badge", "stale-sign-status", "malformed-sign-receipt",
                          "reward", "reward-timeout", "reward-wrong-account", "sign-timeout", "sign-rejected",
                          "sync-during", "sync-storm", "sync-resume", "native-failure",
                          "dice-off", "dice-busy", "dice-unavailable", "sync-empty", "disable-running",
-                         "sync-incremental", "sync-null", "sync-batch-failure"):
+                         "sync-incremental", "sync-null", "sync-batch-failure", "callback-diagnostic"):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [str(JDK / "bin" / ("java" + EXE)), "-cp",

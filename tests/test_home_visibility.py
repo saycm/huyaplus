@@ -103,7 +103,7 @@ public class HomeVisibilityTest {
   Set<String> hidden=new HashSet<>();
   String[] keys=args[0].equals("tabs")
     ?new String[]{"navigation_hidden/home_hot_tab","navigation_hidden/home_entertainment_tab",
-      "navigation_hidden/home_annual_team_tab"}
+      "navigation_hidden/home_annual_team_tab","navigation_hidden/home_annual_finals_tab"}
     :new String[]{"navigation_hidden/home_hot_tab","navigation_hidden/home_game_entry",
       "navigation_hidden/follow_related_video"};
   int mask=Integer.parseInt(args[1]);
@@ -122,26 +122,30 @@ public class HomeVisibilityTest {
    MSectionInfoLocal entertainmentShort=new MSectionInfoLocal("频道分类","娱乐");
    MSectionInfoLocal annual=new MSectionInfoLocal("年度团队赛","");
    MSectionInfoLocal annualShort=new MSectionInfoLocal("年度活动","年度团队赛");
+   MSectionInfoLocal finals=new MSectionInfoLocal("年度总决选","年度总决选");
+   MSectionInfoLocal finalsFull=new MSectionInfoLocal("年度总决赛","");
    MSectionInfoLocal other=new MSectionInfoLocal("年度团队赛预告","其他活动");
+   MSectionInfoLocal preview=new MSectionInfoLocal("年度总决选预告","");
    MSectionInfoLocal game=new MSectionInfoLocal("娱乐推荐","游戏");
    List<MSectionInfoLocal> data=List.of(follow,hot,entertainment,entertainmentShort,
-     annual,annualShort,other,game);
+     annual,annualShort,finals,finalsFull,other,preview,game);
    List<MSectionInfoLocal> expected=new ArrayList<>();expected.add(follow);
    if((mask&1)==0)expected.add(hot);
    if((mask&2)==0){expected.add(entertainment);expected.add(entertainmentShort);}
    if((mask&4)==0){expected.add(annual);expected.add(annualShort);}
-   expected.add(other);expected.add(game);
+   if((mask&8)==0){expected.add(finals);expected.add(finalsFull);}
+   expected.add(other);expected.add(preview);expected.add(game);
    HotLiveAdapter adapter=new HotLiveAdapter();Class<?>[] types={List.class};
    XposedModule.call(adapter,"updateTopGame",types,data);
    check(adapter.received.equals(expected),"Top tab switches must be independent and match exact displayed titles");
-   check(data.size()==8&&data.get(2)==entertainment&&annual.sName.equals("年度团队赛"),
+   check(data.size()==11&&data.get(2)==entertainment&&annual.sName.equals("年度团队赛"),
      "Keep original immutable data and model fields unchanged");
    hidden.clear();XposedModule.call(adapter,"updateTopGame",types,data);
    check(adapter.received==data,"All switches off must restore the original host list");
-   hidden.add(keys[1]);hidden.add(keys[2]);
+   hidden.add(keys[1]);hidden.add(keys[2]);hidden.add(keys[3]);
    MSectionInfoLocal refreshed=new MSectionInfoLocal("新活动", "年度团队赛");
    XposedModule.call(adapter,"updateTopGame",types,List.of(follow,refreshed,
-     new MSectionInfoLocal("娱乐", ""),game));
+     new MSectionInfoLocal("年度活动", "年度总决选"),new MSectionInfoLocal("娱乐", ""),game));
    check(adapter.received.equals(List.of(follow,game)),"New server tab objects must remain filtered after refresh");
    XposedModule.call(adapter,"updateTopGame",types,new Object[]{null});
    check(adapter.received==null,"Preserve null input");
@@ -229,7 +233,7 @@ class HomeVisibilityTests(unittest.TestCase):
             raise AssertionError(result.stdout + result.stderr)
 
     def run_case(self, case):
-        for mask in range(8):
+        for mask in range(16 if case == "tabs" else 8):
             with self.subTest(switches=mask):
                 result = subprocess.run([
                     JDK / "bin" / ("java" + EXE), "-cp", self.classpath,

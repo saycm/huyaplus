@@ -135,7 +135,8 @@ final class VideoCoinAutomation implements Application.ActivityLifecycleCallback
                 }
                 public void failed(GameStartResult reason) {
                     if (root != owner[0]) return;
-                    log("未执行", "后台视频服务未就绪：" + reason.name());
+                    log("未执行", "后台视频服务未就绪：" + reason.name()
+                            + (reason == GameStartResult.SERVICE_UNAVAILABLE ? "，" + reason.detail : ""));
                     deliverStart(false);
                 }
                 public void closed() {

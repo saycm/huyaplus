@@ -64,7 +64,7 @@ public class GameLiveWupFunction {
    ?java.util.Collections.singletonList(new Grain()):java.util.Collections.emptyList();
  }
  public static class z extends bz5 {
-  public z(GetUserCardPackageReq req){if(req.eTempleteType!=0||req.eSource!=2)throw new AssertionError("13.5.85 inventory enum values");}
+  public z(GetUserCardPackageReq req){if(req.eTempleteType!=0||req.eSource!=2)throw new AssertionError("legacy inventory enum values");}
   public void execute(){TestServer.grainChecks++;TestServer.reply(this,new Stock());}
  }""")
         sources["com/duowan/kiwi/liveinfo/wupfunction/WupFunction.java"] = """
@@ -150,6 +150,8 @@ final class HuyaTaskClient {
  static int grainProgress,grainRewards;
  static NativeTaskRunner.Reply heldDice;
  HuyaTaskClient(ClassLoader loader){}
+ HuyaTaskClient(ClassLoader loader,java.util.function.Consumer<String> diagnostic){}
+ static String failureSummary(Throwable failure){return failure.getClass().getSimpleName();}
  long loggedInUid() throws ReflectiveOperationException{return ryxq.axa.uid;}
  boolean notificationEnabled(Object context) throws ReflectiveOperationException{return false;}
  void claimDiceVideo(long uid,String action,java.util.function.BooleanSupplier allowed,NativeTaskRunner.ActionReply reply){
