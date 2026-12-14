@@ -6,6 +6,7 @@ import json
 import os
 import struct
 import subprocess
+import xml.etree.ElementTree as ET
 import zipfile
 
 CERTIFICATE = 'a9f3c9cb0ae7d281167eac910592d6512ba6f978235686907d3df5ed05fac793'
@@ -55,7 +56,13 @@ def verify(apk, unsigned=False):
                 'Java_io_github_saycm_huyaplus_NativeP2pGuard_snapshot'} <= exported
         assert b'HuyaNetDiag' not in native
     badging = output(str(sdk / ('aapt2' + exe)), 'dump', 'badging', str(apk))
-    assert "package: name='io.github.saycm.huyaplus' versionCode='37' versionName='1.32'" in badging
+    manifest = ET.parse(Path(__file__).resolve().parents[1]
+                        / 'tools/huya-module-src/AndroidManifest.xml').getroot()
+    android = '{http://schemas.android.com/apk/res/android}'
+    version_name = manifest.attrib[android + 'versionName']
+    version_code = int(manifest.attrib[android + 'versionCode'])
+    assert (f"package: name='io.github.saycm.huyaplus' versionCode='{version_code}' "
+            f"versionName='{version_name}'") in badging
     layout = output(str(sdk / ('aapt2' + exe)), 'dump', 'xmltree', '--file', 'res/layout/activity_app_detail.xml', str(apk))
     card = next(block for block in layout.split('E: LinearLayout') if '功能加载状态' in block)
     assert 'android:visibility(0x010100dc)=2' in card
@@ -64,7 +71,7 @@ def verify(apk, unsigned=False):
         signature = output(str(sdk / ('apksigner' + bat)), 'verify', '--verbose', '--print-certs', str(apk))
         assert 'Verified using v3 scheme (APK Signature Scheme v3): true' in signature
         assert 'Signer #1 certificate SHA-256 digest: ' + CERTIFICATE in signature
-    return {'version': '1.32', 'versionCode': 37, 'apk_bytes': apk.stat().st_size,
+    return {'version': version_name, 'versionCode': version_code, 'apk_bytes': apk.stat().st_size,
             'apk_sha256': hashlib.sha256(apk.read_bytes()).hexdigest(),
             'native_sha256': hashlib.sha256(native).hexdigest(), 'native_exports': len(exported),
             'original_signer_verified': not unsigned, 'aligned': True, 'status_card_hidden': True}

@@ -57,8 +57,8 @@ class HuyaApi102MetadataTest(unittest.TestCase):
             (MODULE_DIR / "res/mipmap-xxxhdpi/ic_launcher.png").is_file(),
             "launcher icon is missing",
         )
-        self.assertIn('android:versionCode="37"', manifest)
-        self.assertIn('android:versionName="1.32"', manifest)
+        self.assertIn('android:versionCode="38"', manifest)
+        self.assertIn('android:versionName="1.33"', manifest)
         self.assertIn('android:name=".GlassDashboardActivity"', manifest)
         self.assertIn('android:name=".AppDetailActivity"', manifest)
         self.assertIn('android:theme="@style/GlassDashboard"', manifest)
