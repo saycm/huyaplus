@@ -49,8 +49,10 @@ public class MineNavigationProbe {
  }
  public static void main(String[] args)throws Throwable{
   HuyaCompatEntry module=new HuyaCompatEntry();
-  Method install=HuyaCompatEntry.class.getDeclaredMethod("hookMinePage",ClassLoader.class);
-  install.setAccessible(true);install.invoke(module,MineNavigationProbe.class.getClassLoader());
+  var featureField=HuyaCompatEntry.class.getDeclaredField("mineHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(module);
+  Method install=installedHooks.getClass().getDeclaredMethod("hookMinePage",ClassLoader.class);
+  install.setAccessible(true);install.invoke(installedHooks,MineNavigationProbe.class.getClassLoader());
   MyRecordNew previous=null;
   if(args[0].startsWith("stale-")){
    LinearLayout previousRoot=new LinearLayout(new Host());previousRoot.setAttached(true);

@@ -136,7 +136,7 @@ public final class LiveQualityTest {
             ROOT
             / "tools/huya-compat-src"
             / PACKAGE
-            / "HuyaCompatEntry.java"
+            / "QualityHooks.java"
         ).read_text(encoding="utf-8")
         settings = (
             ROOT

@@ -7,6 +7,7 @@ public final class GlassSettings {
     static final String MODULE_PROVIDER = "io.github.saycm.huyaplus.tasks";
     static final String ROOT_PREFS = "root_access";
     static final String ROOT_GRANTED = "root_granted";
+    public static final String KEY_BLOCK_UPDATES = "block_app_updates";
     public static final String KEY_ADS = "ads";
     public static final String KEY_RECOMMEND_VIDEO = "recommend_video";
     public static final String KEY_LIVE_CARDS = "live_cards";
@@ -31,6 +32,7 @@ public final class GlassSettings {
     public static final String KEY_BACKGROUND_GAMES = "background_games";
     public static final String KEY_BACKGROUND_MEDIA_MUTE = "background_media_mute";
     public static final String KEY_AUTO_RED_PACKETS = "auto_ad_red_packets";
+    public static final String KEY_FREE_GIFT_CLICKS = "free_gift_clicks";
     public static final String KEY_DAILY_GAMES = "daily_games";
     public static final String KEY_VIDEO_COINS = "video_coins_auto_all";
     public static final String KEY_VIDEO_COIN_BUTTON = "video_coin_floating_button";
@@ -48,6 +50,7 @@ public final class GlassSettings {
                 && !KEY_MONITOR_UPLOAD.equals(key)
                 && !KEY_BACKGROUND_GAMES.equals(key)
                 && !KEY_AUTO_RED_PACKETS.equals(key)
+                && !KEY_FREE_GIFT_CLICKS.equals(key)
                 && !KEY_DAILY_GAMES.equals(key)
                 && !KEY_VIDEO_COINS.equals(key)
                 && !KEY_VIDEO_COIN_BUTTON.equals(key)
@@ -62,6 +65,7 @@ public final class GlassSettings {
         HOME_ANNUAL_TEAM_TAB("首页 · 年度团队赛标签", -1),
         HOME_ANNUAL_FINALS_TAB("首页 · 年度总决选/总决赛标签", -1),
         HOME_GAME_ENTRY("首页 · 游戏入口", -1),
+        HOME_CATEGORY_BANNER("首页分区 · 顶部横幅", -1),
         CATEGORY_VIDEO("直播分类 · 穿插视频", -1),
         FOLLOW_RELATED_VIDEO("关注页 · 相关视频", -1),
         FOLLOW_RECOMMEND_ANCHOR("关注页 · 推荐关注", -1),

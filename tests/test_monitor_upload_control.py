@@ -1,7 +1,9 @@
-"""Run monitor hook installation against Huya 13.5.85, 13.6.0 and 13.6.1 interfaces.
+"""Run monitor hook installation through the verified 13.6.3/13.6.11 interfaces.
 
 13.5.85 APK SHA-256: bc22cda85740b2807cfde8557809a6d522960fe516a56bf787f437ccc3672d2a.
 13.6.1 APK SHA-256: b7bab3ec9ad0e7618213698172ab55fa202d98afb2ec8f3d13aab2ab9fad2925.
+13.6.3 APK SHA-256: bcf8e8bcfd72f1c4572595efd7e0766208211a2f9cc2b9964ed2e7589f60b45c.
+13.6.11 APK SHA-256: 313c2304a7643804fc1e29902de5f3d404e25e3a3fafc971da21bef476f71b8b.
 The renamed interfaces were checked with REA class metadata and raw DEX
 declarations; fixtures intentionally provide no 13.5.81 obfuscated aliases.
 """
@@ -88,6 +90,22 @@ public class StatisticsReportResultHelper {
     'com/tencent/ams/monitor/metric/AdMetricService.java': '''package com.tencent.ams.monitor.metric;
 public class AdMetricService {private void sendOnNetworkThread(java.util.Collection<?> metrics){}}
 ''',
+    'com/duowan/ark/util/ref/data/RefInfo.java':
+        'package com.duowan.ark.util.ref.data; public class RefInfo {}',
+    'com/google/gson/JsonObject.java':
+        'package com.google.gson; public class JsonObject {}',
+    'com/duowan/newreport/NewReportModule.java': '''package com.duowan.newreport;
+import com.duowan.ark.util.ref.data.RefInfo;
+import java.util.Map;
+public class NewReportModule {
+ public void event(String event){}
+ public void eventWithRef(String event,RefInfo ref){}
+ public void eventWithRef(String event,RefInfo ref,Map<?,?> props){}
+ public void eventWithRef(String event,RefInfo ref,Map<?,?> props,Map<?,?> options){}
+ public void eventWithRef(String event,RefInfo ref,com.google.gson.JsonObject props){}
+ public void onCreate(){}
+}
+''',
     'io/github/saycm/huyaplus/MonitorUploadControlTest.java': '''package io.github.saycm.huyaplus;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.*;
@@ -105,6 +123,19 @@ public class MonitorUploadControlTest {
     new ClassLoader(loader){public Class<?> loadClass(String name){
      throw new AssertionError("disabled class lookup: "+name);
     }},false);
+  }else if(args[0].equals("missing-new-report")){
+   try{
+    MonitorUploadControl.install(MonitorUploadControlTest::hook,new ClassLoader(loader){
+     public Class<?> loadClass(String name)throws ClassNotFoundException {
+      if(name.equals("com.duowan.newreport.NewReportModule"))return String.class;
+      return super.loadClass(name);
+     }
+    },true);
+    throw new AssertionError("new report interface mismatch was accepted");
+   }catch(IllegalStateException expected){
+    check(expected.getCause() instanceof NoSuchMethodException,"new report mismatch cause was lost");
+    check(hooks.isEmpty(),"partial installation after new report interface mismatch");
+   }
   }else if(args[0].startsWith("missing-")){
    String profile=args[0].substring("missing-".length());
    String missing=profile.equals("legacy")?"ryxq.eja":profile.equals("latest")?"ryxq.wla":"ryxq.tla";
@@ -130,9 +161,12 @@ public class MonitorUploadControlTest {
   }else{
    String profile=args[0];
    boolean latest=profile.equals("latest");
-   boolean newest=profile.equals("newest");
+   boolean current=profile.equals("13.6.3")||profile.equals("13.6.11");
+   boolean newest=profile.equals("newest")||current;
    ClassLoader host=new ClassLoader(loader){
     public Class<?> loadClass(String name)throws ClassNotFoundException {
+     if(!current&&name.equals("com.duowan.newreport.NewReportModule"))
+      throw new ClassNotFoundException(name);
      if(newest&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")))return String.class;
      if(latest&&name.equals("ryxq.eja"))return String.class;
      if(latest&&name.equals("ryxq.tla"))throw new ClassNotFoundException(name);
@@ -155,14 +189,18 @@ public class MonitorUploadControlTest {
     "com.huya.statistics.core.TaskManager#reportImmediately",reporter+"#M",
     "com.huya.statistics.core.StatisticsReportResultHelper#reportCache",
     "com.tencent.ams.monitor.metric.AdMetricService#sendOnNetworkThread"));
+   Set<Method> newReport=new HashSet<>();
+   if(current)for(Method method:com.duowan.newreport.NewReportModule.class.getDeclaredMethods())
+    if(!method.getName().equals("onCreate"))newReport.add(method);
    for(Map.Entry<Executable,XposedModule.Hooker> entry:hooks.entrySet()){
     Executable method=entry.getKey();
-    check(expected.remove(method.getDeclaringClass().getName()+"#"+method.getName()),
+    check(newReport.remove(method)||expected.remove(method.getDeclaringClass().getName()+"#"+method.getName()),
      "unexpected monitor hook: "+method);
     Object result=entry.getValue().intercept(()->{throw new AssertionError("upload proceeded");});
     check(result==null,"void monitor interception returned a value");
    }
    check(expected.isEmpty(),"missing monitor hooks: "+expected);
+   check(newReport.isEmpty(),"missing new report hooks: "+newReport);
   }
  }
 }
@@ -213,6 +251,14 @@ class MonitorUploadControlTests(unittest.TestCase):
         for profile in ('legacy', 'latest', 'newest'):
             with self.subTest(profile=profile):
                 self.run_case('missing-' + profile)
+
+    def test_1363_and_13611_block_new_report_events_without_hooking_lifecycle(self):
+        for version in ('13.6.3', '13.6.11'):
+            with self.subTest(version=version):
+                self.run_case(version)
+
+    def test_new_report_signature_mismatch_fails_before_registering_any_hooks(self):
+        self.run_case('missing-new-report')
 
 
 if __name__ == '__main__':

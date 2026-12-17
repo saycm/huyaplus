@@ -1,6 +1,5 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -31,7 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
-public final class TaskLogActivity extends Activity {
+public final class TaskLogActivity extends ModuleActivity {
     private static final long SYNC_POLL_MS = 250L;
     private static final long SYNC_TIMEOUT_MS = 6000L;
     private final Map<String, Map<String, List<Bundle>>> groups = new LinkedHashMap<>();

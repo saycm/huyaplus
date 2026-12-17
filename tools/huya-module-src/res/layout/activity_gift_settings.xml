@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/Column"
+    android:layout_height="match_parent" android:paddingHorizontal="18dp" android:background="@drawable/dashboard_background">
+    <LinearLayout style="@style/Row" android:paddingVertical="10dp">
+        <TextView android:id="@+id/gift_settings_back" style="@style/Back" />
+        <TextView style="@style/Label.Title" android:layout_width="0dp" android:layout_weight="1" android:text="礼物屏蔽" />
+        <TextView android:id="@+id/gift_settings_refresh" style="@style/Label.Action"
+            android:background="@drawable/soft_button" android:textColor="@color/huya_accent" android:text="重新读取" />
+    </LinearLayout>
+    <ScrollView style="@style/Page" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout style="@style/Column.Card" android:paddingVertical="14dp">
+            <LinearLayout android:id="@+id/gift_settings_controls" style="@style/Column" />
+            <EditText android:id="@+id/gift_settings_search" style="@style/Label" android:layout_width="match_parent"
+                android:minHeight="48dp" android:singleLine="true" android:hint="搜索礼物名称或编号"
+                android:textColorHint="@color/glass_secondary" />
+            <LinearLayout style="@style/Row" android:layout_marginTop="6dp" android:layout_marginBottom="6dp">
+                <TextView android:id="@+id/gift_settings_count" style="@style/Label.Caption"
+                    android:layout_width="0dp" android:layout_weight="1" />
+                <Button android:id="@+id/gift_settings_select_all" style="@style/Label.Action"
+                    android:background="@drawable/soft_button" android:textColor="@color/huya_accent"
+                    android:text="一键全选" android:contentDescription="全选全部已读取的普通及AI礼物" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/gift_settings_list" style="@style/Column" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

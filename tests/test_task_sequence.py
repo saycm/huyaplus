@@ -210,6 +210,10 @@ import com.duowan.kiwi.props.api.request.*;
 public class SequenceTest {
  static final java.util.List<Integer> grainSends=new java.util.ArrayList<>();
  static boolean dropFirstGift;
+ static void advanceUntil(java.util.function.BooleanSupplier condition,long max){
+  long end=Handler.now+max;
+  while(!condition.getAsBoolean()&&Handler.now<end)Handler.advance(1000);
+ }
  public static void sendGrain(int count,ISendGiftCallback callback){
   grainSends.add(count);ryxq.TestServer.stock-=count;
   if(dropFirstGift&&grainSends.size()==1)return;
@@ -231,6 +235,7 @@ public class SequenceTest {
   boolean[] giftOn={args.length>0&&!offlineStart&&!snapshotSwitch};
   SharedPreferences prefs=(SharedPreferences)Proxy.newProxyInstance(SequenceTest.class.getClassLoader(),
    new Class<?>[]{SharedPreferences.class},(proxy,method,values)->{
+    if(method.getName().equals("getAll"))return java.util.Map.of(GlassSettings.KEY_TASK_INTERVAL,"5");
     String key=(String)values[0];
     if(method.getName().equals("getString")){
      if(key.equals(GlassSettings.KEY_TASK_INTERVAL))return "5";
@@ -274,6 +279,7 @@ public class SequenceTest {
    for(long uid:new long[]{111,222,111,111,0,111}){
     ryxq.axa.uid=uid;
     engine.onOpen(new Context());
+    if(uid>0)advanceUntil(()->HuyaTaskClient.rewardedAccounts.contains(uid),180000);
     Handler.advance(30000);
    }
    if(!HuyaTaskClient.rewardedAccounts.equals(java.util.Set.of(111L,222L)))
@@ -288,7 +294,8 @@ public class SequenceTest {
    return;
   }
   if(resumeSplit){
-   Handler.advance(90000);
+   advanceUntil(()->HuyaTaskClient.grainRewards>=1,300000);
+   Handler.advance(10000);
    if(ordinaryGift){
     if(!grainSends.isEmpty()||HuyaTaskClient.grainRewards!=0)
      throw new AssertionError("a previous ordinary gift must not be treated as part of the split: "+grainSends);
@@ -299,9 +306,10 @@ public class SequenceTest {
    return;
   }
   if(dropFirstGift){
-   Handler.advance(150000);
+   advanceUntil(()->grainSends.size()>=3,600000);
+   Handler.advance(10000);
    if(!grainSends.equals(java.util.List.of(2,2,2))||HuyaTaskClient.grainRewards!=0)
-    throw new AssertionError("missing first receipt must not block remaining parts or trigger an early claim: "+grainSends);
+    throw new AssertionError("missing first receipt must not block remaining parts or trigger an early claim: "+grainSends+" at "+Handler.now);
    if(periodicGift){
     HuyaTaskClient.grainProgress++;
     Handler.advance(1100000);
@@ -331,17 +339,18 @@ public class SequenceTest {
    engine.onOpen(new Context());
    if(LocalTaskStore.taskScopes.size()!=2||!LocalTaskStore.taskScopes.get(1).startsWith("222/"))
     throw new AssertionError("account change must invalidate the old task snapshot before the busy badge run ends");
-   Handler.advance(110000);
+   advanceUntil(()->ryxq.TestServer.lists>=2&&ryxq.TestServer.signs>=2,300000);
    if(ryxq.TestServer.lists!=2||ryxq.TestServer.signs!=2||!ryxq.TestServer.signed.contains("222/11"))
     throw new AssertionError("new account did not get its badge run after the old queue stopped");
    return;
   }
   if(offlineStart){
    String query="getLiveBoxUserGrowthPage";
-   Handler.advance(20000);
+   advanceUntil(()->HuyaTaskClient.calls.contains("getLiveBoxUserGrowthPage"),120000);
    HuyaTaskClient.offlineCoins=false;
    engine.onOpen(new Context());
-   Handler.advance(40000);
+   advanceUntil(()->HuyaTaskClient.rewardedAccounts.contains(ryxq.axa.uid),180000);
+   Handler.advance(1000);
    if(java.util.Collections.frequency(HuyaTaskClient.calls,query)!=2
       ||java.util.Collections.frequency(HuyaTaskClient.calls,"receiveUserLevelTaskPrize")!=1
       ||java.util.Collections.frequency(HuyaTaskClient.calls,"getJumpGameTaskList")!=1)
@@ -357,16 +366,15 @@ public class SequenceTest {
    ryxq.axa.uid=uid;
    ryxq.TestServer.drop=false;
    engine.onOpen(new Context());
-   Handler.advance(95000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=1&&ryxq.TestServer.lists>=2&&ryxq.TestServer.signs>=2,360000);
    if(ryxq.TestServer.grainChecks!=1||ryxq.TestServer.lists!=2||ryxq.TestServer.signs!=2)
-    throw new AssertionError("aborted badge phase did not recover on relogin");
+    throw new AssertionError("aborted badge phase did not recover on relogin checks="+ryxq.TestServer.grainChecks+" lists="+ryxq.TestServer.lists+" signs="+ryxq.TestServer.signs);
    return;
   }
   if("gift-relogin-during-dice".equals(scenario)){
-   Handler.advance(40000);
-   if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("missing initial stock check");
    HuyaTaskClient.holdDice=true;
-   for(int tick=0;tick<900&&HuyaTaskClient.heldDice==null;tick++)Handler.advance(1000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=1&&HuyaTaskClient.heldDice!=null,360000);
+   if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("missing initial stock check");
    if(HuyaTaskClient.heldDice==null)throw new AssertionError("dice check did not start");
    long uid=ryxq.axa.uid;
    ryxq.axa.uid=0;
@@ -376,12 +384,12 @@ public class SequenceTest {
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("gift check interrupted the dice request");
    HuyaTaskClient.holdDice=false;
    HuyaTaskClient.heldDice.complete(HuyaTaskClient.emptyDice(),0);
-   Handler.advance(40000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=2,360000);
    if(ryxq.TestServer.grainChecks!=2)throw new AssertionError("gift checks did not recover after the dice request");
    return;
   }
   if("gift-relogin".equals(scenario)){
-   Handler.advance(40000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=1,180000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("missing initial stock check");
    long uid=ryxq.axa.uid;
    ryxq.axa.uid=0;
@@ -389,13 +397,13 @@ public class SequenceTest {
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("stock checked while logged out");
    ryxq.axa.uid=uid;
    engine.onOpen(new Context());
-   Handler.advance(40000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=2,180000);
    if(ryxq.TestServer.grainChecks!=2)throw new AssertionError("gift checks did not resume at login");
    return;
   }
   if("gift-stale-account".equals(scenario)){
    ryxq.TestServer.funded=true;
-   Handler.advance(10001);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=1,180000);
    if(ryxq.TestServer.grainChecks!=1||ryxq.TestServer.grainPreparations!=0)
     throw new AssertionError("expected gift to be waiting after the stock check");
    ryxq.axa.uid=222;
@@ -418,12 +426,12 @@ public class SequenceTest {
    return;
   }
   if(args.length>0){
-   Handler.advance(40000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=1,180000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("missing initial stock check");
    engine.onOpen(new Context());
    Handler.advance(1760000);
    if(ryxq.TestServer.grainChecks!=1)throw new AssertionError("stock checked before 30 minutes");
-   Handler.advance(30000);
+   advanceUntil(()->ryxq.TestServer.grainChecks>=2,60000);
    if(ryxq.TestServer.grainChecks!=2)throw new AssertionError("empty stock did not get checked again");
    giftOn[0]=false;
    Handler.advance(1800000);
@@ -433,26 +441,26 @@ public class SequenceTest {
   Handler.advance(999);
   if(!HuyaTaskClient.calls.contains("executeUserSign")||ryxq.TestServer.lists!=1)
     throw new AssertionError("badges and task center did not start independently");
-  Handler.advance(79001);
+  Handler.advance(140000);
   for(String call:java.util.List.of("executeUserSign","getJumpGameTaskList","getJumpGameModule")){
    if(java.util.Collections.frequency(HuyaTaskClient.calls,call)!=1)
     throw new AssertionError("missing or repeated independent phase "+HuyaTaskClient.calls);
   }
   if(java.util.Collections.frequency(HuyaTaskClient.calls,"queryFansGroupTaskInfo")!=2)
-    throw new AssertionError("badge welfare phases missing "+HuyaTaskClient.calls);
+    throw new AssertionError("badge welfare phases missing "+HuyaTaskClient.calls+" at "+HuyaTaskClient.times);
   int sign=HuyaTaskClient.calls.indexOf("executeUserSign"),tasks=HuyaTaskClient.calls.indexOf("getJumpGameTaskList"),
    dice=HuyaTaskClient.calls.indexOf("getJumpGameModule"),badge=HuyaTaskClient.calls.indexOf("queryFansGroupTaskInfo"),
    lastBadge=HuyaTaskClient.calls.lastIndexOf("queryFansGroupTaskInfo");
-  if(HuyaTaskClient.times.get(tasks)-HuyaTaskClient.times.get(sign)<6000
-    ||HuyaTaskClient.times.get(dice)-HuyaTaskClient.times.get(tasks)<5000
-    ||HuyaTaskClient.times.get(lastBadge)-HuyaTaskClient.times.get(badge)<5000)
+  if(HuyaTaskClient.times.get(tasks)-HuyaTaskClient.times.get(sign)<20000
+    ||HuyaTaskClient.times.get(dice)-HuyaTaskClient.times.get(tasks)<20000
+    ||HuyaTaskClient.times.get(lastBadge)-HuyaTaskClient.times.get(badge)<20000)
     throw new AssertionError("per-tree phase interval ignored "+HuyaTaskClient.times);
   if(ryxq.TestServer.lists!=1||ryxq.TestServer.signs!=2)
     throw new AssertionError("missing badge sign requests");
-  Handler.advance(820000);
+  Handler.advance(700000);
   if(java.util.Collections.frequency(HuyaTaskClient.calls,"getJumpGameModule")!=1)
     throw new AssertionError("dice were checked before 15 minutes");
-  Handler.advance(100000);
+  advanceUntil(()->java.util.Collections.frequency(HuyaTaskClient.calls,"getJumpGameModule")>=2,240000);
   if(java.util.Collections.frequency(HuyaTaskClient.calls,"getJumpGameModule")!=2)
     throw new AssertionError("dice were not checked after 15 minutes");
   autoOn[0]=false;

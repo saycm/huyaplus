@@ -99,8 +99,10 @@ public class LiveMenuHooksTest {
     if(method.getName().equals("contains"))return values.containsKey(a[0]);
     return values.getOrDefault(a[0],(Boolean)a[1]);
    }));
-  Method install=HuyaCompatEntry.class.getDeclaredMethod("hookLiveMenu",ClassLoader.class);
-  install.setAccessible(true);install.invoke(entry,LiveMenuHooksTest.class.getClassLoader());
+  var featureField=HuyaCompatEntry.class.getDeclaredField("liveMenuHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(entry);
+  Method install=installedHooks.getClass().getDeclaredMethod("hookLiveMenu",ClassLoader.class);
+  install.setAccessible(true);install.invoke(installedHooks,LiveMenuHooksTest.class.getClassLoader());
   UniversalSettingFragment fragment=new UniversalSettingFragment();
   UniversalSettingInteractData a=new UniversalSettingInteractData(81001,"娱乐新星赛");
   UniversalSettingInteractData b=new UniversalSettingInteractData(81002,"从未出现的下一场活动");

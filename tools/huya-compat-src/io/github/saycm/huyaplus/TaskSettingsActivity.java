@@ -1,11 +1,10 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-public final class TaskSettingsActivity extends Activity {
+public final class TaskSettingsActivity extends ModuleActivity {
     static final String GROUP = "task_group";
     static final String DICE = "dice";
     static final String DAILY = "daily";
@@ -27,7 +26,7 @@ public final class TaskSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (panel == null) return;
-        GlassSettingsBridge.connect(remote -> runOnUiThread(() -> {
+        connectSettings(remote -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) panel.onRemoteConnected(remote);
         }));
     }

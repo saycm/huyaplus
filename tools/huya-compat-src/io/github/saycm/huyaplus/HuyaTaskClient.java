@@ -239,13 +239,31 @@ final class HuyaTaskClient {
             Method requestFactory = HuyaWupTypes.requestFactory(loader);
             stage = "请求执行";
             Object nativeRequest = requestFactory.invoke(null, packet, 0, 15000, null, callback);
-            nativeRequest.getClass().getMethod("execute").invoke(nativeRequest);
+            executeRequest(nativeRequest);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             if (delivered.compareAndSet(false, true)) {
                 reportFailure(function, stage, failure);
                 reply.complete(new TaskWire.Struct(), -1);
             }
         }
+    }
+
+    private static void executeRequest(Object request) throws ReflectiveOperationException {
+        try {
+            request.getClass().getMethod("execute").invoke(request);
+            return;
+        } catch (NoSuchMethodException missingNoArg) {
+            // 13.6.11 moved the scheduler flag into execute(CacheType).
+        }
+        for (Method method : request.getClass().getMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if ("execute".equals(method.getName()) && parameters.length == 1
+                    && "com.duowan.ark.http.v2.CacheType".equals(parameters[0].getName())) {
+                method.invoke(request, new Object[]{null});
+                return;
+            }
+        }
+        throw new NoSuchMethodException("execute");
     }
 
     private void reportFailure(String function, String stage, Throwable failure) {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.saycm.huyaplus"
-    android:versionCode="38"
-    android:versionName="1.33">
+    android:versionCode="72"
+    android:versionName="development">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <queries>
         <package android:name="com.duowan.kiwi" />
@@ -41,6 +41,10 @@
             android:theme="@style/GlassDashboard" />
         <activity
             android:name=".ModulePreferencesActivity"
+            android:exported="false"
+            android:theme="@style/GlassDashboard" />
+        <activity
+            android:name=".GiftSettingsActivity"
             android:exported="false"
             android:theme="@style/GlassDashboard" />
         <provider

@@ -915,13 +915,15 @@ public class DisplayAdsTest {
     android.view.View root=new android.view.View();
     root.child=new android.view.View();
     root.child.setVisibility(initial);
-    var update=HuyaCompatEntry.class.getDeclaredMethod("updateRightSidebarVisibility",android.view.View.class);
+    var featureField=HuyaCompatEntry.class.getDeclaredField("liveRoomHooks");featureField.setAccessible(true);
+    Object installedHooks=featureField.get(entry);
+    var update=installedHooks.getClass().getDeclaredMethod("updateRightSidebarVisibility",android.view.View.class);
     update.setAccessible(true);
     root.getResources().getConfiguration().orientation=2;
-    update.invoke(entry,root);
+    update.invoke(installedHooks,root);
     check(root.child.getVisibility()==android.view.View.GONE,"Landscape must hide the right sidebar");
     root.getResources().getConfiguration().orientation=1;
-    update.invoke(entry,root);
+    update.invoke(installedHooks,root);
     check(root.child.getVisibility()==initial,"Portrait must restore the original sidebar visibility");
    }
   }else if(args[0].equals("live-landscape-reward-shortcuts")){
@@ -1195,7 +1197,7 @@ class HuyaDisplayAdsTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required to execute the task-center script")
     def test_task_center_popup_filter_retries_after_its_module_appears(self):
-        source = (ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/HuyaCompatEntry.java").read_text(encoding="utf-8")
+        source = (ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/TaskCenterHooks.java").read_text(encoding="utf-8")
         url = re.search(r'TASK_CENTER_URL\s*=\s*("[^"]+")', source)[1]
         constant = source.split("String TASK_CENTER_AD_SCRIPT =", 1)[1].split("\n\n", 1)[0]
         script = "".join(json.loads(part) for part in re.findall(r'"(?:[^"\\]|\\.)*"', constant.replace("TASK_CENTER_URL", url)))

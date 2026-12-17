@@ -1,6 +1,5 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
@@ -15,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public final class MineSettingsActivity extends Activity {
+public final class MineSettingsActivity extends ModuleActivity {
     static final String SHOW_NAVIGATION = "show_navigation_settings";
     static final String SHOW_LIVE_MENU = "show_live_menu_settings";
     private static final String[] LIVE_FEATURE_KEYS = {
@@ -157,7 +156,7 @@ public final class MineSettingsActivity extends Activity {
         if (liveActivities != null) loadLiveActivities();
         SharedPreferences remote = GlassSettingsBridge.get();
         if (!liveMenu || remote == null) sync(remote);
-        GlassSettingsBridge.connect(connected -> runOnUiThread(() -> {
+        connectSettings(connected -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) sync(GlassSettingsBridge.get());
         }));
     }

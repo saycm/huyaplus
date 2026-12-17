@@ -28,6 +28,7 @@
     <string name="app_installed">已安装</string>
     <string name="app_missing">未安装</string>
     <string name="app_supported_version">%1$s · 已适配</string>
+    <string name="app_partial_version">%1$s · 已接入界面功能，其他功能待适配</string>
     <string name="app_unsupported_version">%1$s 未适配</string>
     <string name="app_unknown_version">无法识别当前版本</string>
     <string name="action_open">打开虎牙</string>
@@ -35,7 +36,7 @@
     <string name="features_title">功能开关</string>
     <string name="features_label">FEATURES</string>
     <string name="feature_ads">开屏与推荐广告</string>
-    <string name="feature_ads_desc">过滤开屏、推荐页、沉浸页及小程序横幅广告</string>
+    <string name="feature_ads_desc">过滤开屏、首页分区横幅、推荐页、沉浸页及小程序横幅广告</string>
     <string name="feature_recommend_video">过滤首页推荐视频</string>
     <string name="feature_recommend_video_desc">隐藏推荐页带「视频」角标的普通视频卡片</string>
     <string name="feature_live_cards">直播间推广卡片</string>
@@ -101,8 +102,10 @@
     <string name="feature_p2p_overlay">显示 P2P 悬浮窗</string>
     <string name="feature_p2p_overlay_desc">默认关闭，返回虎牙后生效。分别显示虎牙总上行与已适配 P2P 统计，总上行包含普通网络请求；SDK 为 0 不代表没有其他上传。隐藏悬浮窗不改变拦截状态。</string>
     <string name="feature_monitor_upload">停用统计与监控上报（实验）</string>
-    <string name="feature_monitor_upload_desc">默认关闭，修改后重启虎牙生效。适配 13.6.1、13.6.0 和 13.5.85，停止已适配的虎牙统计、监控批次、广告指标与配置回执。保留已有磁盘缓存，关闭并重启后可能补传。与 P2P 开关独立。</string>
+    <string name="feature_monitor_upload_desc">默认关闭，修改后重启虎牙生效。适配 13.6.1、13.6.3 和 13.6.11，停止已适配的虎牙统计、监控批次、广告指标与配置回执。保留已有磁盘缓存，关闭并重启后可能补传。与 P2P 开关独立。</string>
     <string name="afdian_url" translatable="false">https://afdian.com/a/say1024/plan</string>
     <string name="user_agreement_title">用户协议</string>
     <string name="user_agreement_content">虎牙 Plus 用户协议\n更新日期：2026年12月13日\n\n欢迎使用虎牙 Plus。请阅读以下使用说明与风险提示。未成年人应在监护人指导下阅读和使用。\n\n1. 关于软件\n虎牙 Plus 是独立开发的第三方 LSPosed 模块，与虎牙官方不存在隶属或合作关系。使用相关功能需要兼容的 Android、LSPosed 及相应授权。Root、框架与系统修改可能影响设备稳定性和数据安全，请了解风险并备份重要数据。\n\n2. 使用范围\n请仅在你有权管理的设备、账号和应用范围内使用，遵守适用法律、平台规则并尊重第三方权利。不得利用本模块实施未授权访问、欺诈、骚扰、侵犯隐私或其他违法侵权行为。\n\n3. 功能与使用风险\n兼容性会随系统、虎牙版本及服务端调整而变化，部分功能可能失效或出现异常。后台视频和游戏会消耗流量、电量、内存与处理器资源；运行前请确认网络资费和设备状态。任务进度与奖励以虎牙服务端实际结果为准，本模块不保证任务完成、奖励到账或任何收益。遇到异常时，请关闭相关功能并通过日志排查。\n\n4. 数据与隐私\n模块会在本机保存功能配置、授权状态、任务记录和诊断日志。已开启的功能可能通过虎牙客户端访问其服务；相关数据处理受虎牙规则约束。主动点击社区或爱发电等链接会跳转第三方服务，其隐私规则由相应服务提供方制定。分享日志或截图前，请检查并遮盖账号、房间及其他个人信息。\n\n5. 开源与自愿支持\n项目开源代码依 MIT 许可证提供，复制、修改、分发等权利和义务以仓库中的许可证为准，本协议不撤销已授予的开源许可。模块免费使用，微信赞赏、爱发电等支持完全自愿，不构成对功能、收益或持续维护的保证。\n\n6. 免责声明与协议更新\n软件按现状提供。在适用法律允许的范围内，开发者不保证软件始终可用、适用于特定用途或与所有设备兼容。请根据自身情况决定是否启用功能，并及时停止存在异常的操作。本说明不排除或限制法律规定不得免除的责任，也不影响用户依法享有的权利。\n\n协议内容如有调整，将在此页面提供更新文本。如不接受相关内容，可以关闭相关功能并停止使用。开源许可的适用事项继续以 MIT 许可证为准。</string>
+    <string name="feature_block_updates">屏蔽虎牙更新</string>
+    <string name="feature_block_updates_desc">拦截虎牙应用内更新检查、升级提示及更新包下载。</string>
 </resources>

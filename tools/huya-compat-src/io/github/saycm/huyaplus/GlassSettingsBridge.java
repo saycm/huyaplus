@@ -13,6 +13,7 @@ public final class GlassSettingsBridge {
     private static volatile XposedService boundService;
     private static volatile Connected callback;
     private static boolean registered;
+    private static Context application;
     private static Connected notifiedCallback;
     private static SharedPreferences notifiedPreferences;
     private static boolean notified;
@@ -24,17 +25,26 @@ public final class GlassSettingsBridge {
     private GlassSettingsBridge() {
     }
 
+    public static synchronized void prepare(Context context) {
+        application = context.getApplicationContext();
+        if (boundService != null && connected != null) syncPersistentSettings(connected);
+        ensureRegistered();
+    }
+
     public static synchronized void connect(Connected current) {
         callback = current;
         SharedPreferences prefs = connected;
         if (prefs != null) {
+            syncPersistentSettings(prefs);
             notifyConnected();
             return;
         }
-        if (registered) {
-            if (boundService != null) readPreferences(boundService);
-            return;
-        }
+        if (boundService != null) readPreferences(boundService);
+        ensureRegistered();
+    }
+
+    private static void ensureRegistered() {
+        if (registered) return;
         registered = true;
         XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
             @Override
@@ -57,6 +67,15 @@ public final class GlassSettingsBridge {
         });
     }
 
+    public static synchronized void disconnect(Connected current) {
+        if (callback == current) callback = null;
+        if (notifiedCallback == current) {
+            notifiedCallback = null;
+            notifiedPreferences = null;
+            notified = false;
+        }
+    }
+
     private static void readPreferences(XposedService service) {
         SharedPreferences prefs;
         try {
@@ -71,6 +90,7 @@ public final class GlassSettingsBridge {
         }
         if (boundService != service) return;
         connected = prefs;
+        syncPersistentSettings(prefs);
         notifyConnected();
     }
 
@@ -85,6 +105,25 @@ public final class GlassSettingsBridge {
             listener.onConnected(prefs);
         } catch (RuntimeException failure) {
             Log.w(TAG, "settings connection callback failed", failure);
+        }
+    }
+
+    private static void syncPersistentSettings(SharedPreferences prefs) {
+        if (application == null) return;
+        syncConsent();
+        SharedPreferences gifts = application.getSharedPreferences(GiftVisibility.SETTINGS, Context.MODE_PRIVATE);
+        if (!GiftVisibility.sync(gifts, prefs)) Log.w(TAG, "Gift settings are waiting for synchronization");
+    }
+
+    static synchronized boolean syncConsent() {
+        if (application == null || boundService == null) return false;
+        try {
+            long version = application.getPackageManager().getPackageInfo(application.getPackageName(), 0).getLongVersionCode();
+            return RiskConsent.sync(application.getSharedPreferences(RiskConsent.PREFS, Context.MODE_PRIVATE),
+                    boundService.getRemotePreferences(RiskConsent.PREFS), version);
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException | LinkageError failure) {
+            Log.w(TAG, "Risk confirmation could not sync to LSPosed", failure);
+            return false;
         }
     }
 

@@ -67,7 +67,7 @@ public class Activity extends android.content.Context {
  public boolean hasWindowFocus(){return true;}
  public <T extends android.view.View> T findViewById(int id){return null;}
  public android.content.pm.PackageManager getPackageManager(){return new android.content.pm.PackageManager();}
- public android.content.Context getApplicationContext(){return null;}
+ public android.content.Context getApplicationContext(){return this;}
  public android.content.ContentResolver getContentResolver(){
   return new android.content.ContentResolver();
  }
@@ -76,18 +76,19 @@ public class Activity extends android.content.Context {
     "android/content/pm/PackageManager.java": """
 package android.content.pm;
 public class PackageManager {
- public static String huyaVersion="13.5.85";
+ public static String huyaVersion="13.6.1";
  public static class NameNotFoundException extends Exception {}
  public PackageInfo getPackageInfo(String name,int flags)throws NameNotFoundException{
   if(!"com.duowan.kiwi".equals(name)||huyaVersion==null)throw new NameNotFoundException();
   PackageInfo info=new PackageInfo();info.versionName=huyaVersion;return info;
  }
+ public PackageInfo getPackageArchiveInfo(String path,int flags){return new PackageInfo();}
  public String[] getPackagesForUid(int uid){return new String[]{"com.duowan.kiwi"};}
 }
 """,
     "android/content/pm/PackageInfo.java": """
 package android.content.pm;
-public class PackageInfo {public String versionName;}
+public class PackageInfo {public String versionName;public long getLongVersionCode(){return 38;}}
 """,
     "android/content/ContentResolver.java": """
 package android.content;
@@ -181,6 +182,9 @@ public abstract class XposedModule {
  public static String frameworkName="LSPosed";
  public static long frameworkProperties=1L;
  public static String frameworkFailure="";
+ public static long consentVersion=38;
+ public static boolean consentUnavailable;
+ public android.content.pm.ApplicationInfo getModuleApplicationInfo(){return new android.content.pm.ApplicationInfo();}
  public static int preferenceReads;
  public static int rootReads;
  public static String rootStatus="granted";
@@ -194,6 +198,12 @@ public abstract class XposedModule {
   return frameworkProperties;
  }
  public android.content.SharedPreferences getRemotePreferences(String name){
+  if("risk_notice".equals(name)){
+   if(consentUnavailable)throw new IllegalStateException("consent unavailable");
+   return (android.content.SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(
+    getClass().getClassLoader(),new Class<?>[]{android.content.SharedPreferences.class},
+    (proxy,method,args)->consentVersion);
+  }
   if("root_access".equals(name)){
    rootReads++;
    if("unavailable".equals(rootStatus))throw new IllegalStateException("service unavailable");
@@ -341,6 +351,7 @@ public class LoaderLifecycleTest {
   public ClassLoader getClassLoader(){return loader;}
  }
  public static void main(String[] args) {
+  if(args.length>0)android.content.pm.PackageManager.huyaVersion=args[0];
   HuyaCompatEntry entry=new HuyaCompatEntry();
   Recorder other=new Recorder();
   entry.onPackageReady(new Param("com.example.unrelated",other));
@@ -413,9 +424,14 @@ import io.github.saycm.huyaplus.HuyaCompatEntry;
 public final class RootGateTest {
  public static void main(String[] args) throws Throwable {
   XposedModule.rootStatus=args[0];
+  if(args.length>2){
+   XposedModule.consentUnavailable="unavailable".equals(args[2]);
+   XposedModule.consentVersion="accepted".equals(args[2])?38:"stale".equals(args[2])?37:-1;
+  }
+  boolean confirmed=!XposedModule.consentUnavailable&&XposedModule.consentVersion==38;
   if(args.length>1)android.content.pm.PackageManager.huyaVersion="missing".equals(args[1])?null:args[1];
-  boolean supported=args.length==1||"13.5.85".equals(args[1])||"13.6.0".equals(args[1])
-   ||"13.6.1".equals(args[1]);
+  boolean supported=args.length==1||"13.6.1".equals(args[1])||"13.6.3".equals(args[1])
+   ||"13.6.11".equals(args[1]);
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -424,10 +440,10 @@ public final class RootGateTest {
   var chain=new LoaderLifecycleTest.ActivityChain(activity);
   XposedModule.invokeHook(onCreate,chain);
   XposedModule.invokeHook(onCreate,chain);
-  if(ContentResolver.rootChecks!=0||XposedModule.rootReads!=(supported?1:0))
+  if(ContentResolver.rootChecks!=0||XposedModule.rootReads!=(supported&&confirmed?1:0))
    throw new AssertionError("Read saved Root once on supported Huya without starting the module app");
   boolean initialized=!((LoaderLifecycleTest.ActivityLoader)loader).requests.isEmpty();
-  if(initialized!=(supported&&"granted".equals(args[0])))
+  if(initialized!=(supported&&confirmed&&"granted".equals(args[0])))
    throw new AssertionError("Unexpected business hook state: "+args[0]);
  }
 }
@@ -648,9 +664,11 @@ public class DefaultQualityHookTest {
   prefs.setAccessible(true);
   prefs.set(entry,Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{SharedPreferences.class},
    (proxy,method,values)->preference));
-  Method hook=HuyaCompatEntry.class.getDeclaredMethod("hookDefaultQuality",ClassLoader.class);
+  var featureField=HuyaCompatEntry.class.getDeclaredField("qualityHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(entry);
+  Method hook=installedHooks.getClass().getDeclaredMethod("hookDefaultQuality",ClassLoader.class);
   hook.setAccessible(true);
-  hook.invoke(entry,new ClassLoader(getClassLoader()){
+  hook.invoke(installedHooks,new ClassLoader(getClassLoader()){
    public Class<?> loadClass(String name) throws ClassNotFoundException{
     if(args.length>1&&"13.5.85".equals(args[1])
       &&name.startsWith("com.duowan.kiwi.liveroomslide.item.live."))
@@ -671,10 +689,12 @@ public class DefaultQualityHookTest {
      case "com.duowan.kiwi.player.ILivePlayerComponent" -> PlayerComponent.class;
      case "com.duowan.kiwi.player.ILivePlayerModule" -> PlayerModule.class;
      case "com.duowan.kiwi.player.ILivePlayer" -> Player.class;
-     case "ryxq.axa" -> args.length>1&&("13.6.0".equals(args[1])||"13.6.1".equals(args[1]))
+     case "ryxq.axa" -> args.length>1&&("13.6.0".equals(args[1])||"13.6.1".equals(args[1])
+      ||"13.6.3".equals(args[1])||"13.6.11".equals(args[1]))
       ?String.class:ComponentRegistry.class;
      case "ryxq.sza" -> args.length>1&&"13.6.0".equals(args[1])?ComponentRegistry.class:String.class;
-     case "ryxq.pza" -> args.length>1&&"13.6.1".equals(args[1])?ComponentRegistry.class:String.class;
+     case "ryxq.pza" -> args.length>1&&("13.6.1".equals(args[1])||"13.6.3".equals(args[1])
+      ||"13.6.11".equals(args[1]))?ComponentRegistry.class:String.class;
      default -> super.loadClass(name);
     };
    }
@@ -732,9 +752,9 @@ public class DefaultQualityHookTest {
   XposedModule.call(page,"onCreate",new Class<?>[]{Bundle.class},(Object)null);
   switch(args[0]){
    case "swipe-ready" -> {
-    Field sessionField=HuyaCompatEntry.class.getDeclaredField("qualitySession");
+    Field sessionField=installedHooks.getClass().getDeclaredField("qualitySession");
     sessionField.setAccessible(true);
-    Object session=sessionField.get(entry);
+    Object session=sessionField.get(installedHooks);
     Method enterRoom=session.getClass().getDeclaredMethod("enterRoom",long.class);
     enterRoom.setAccessible(true);
     enterRoom.invoke(session,17L);
@@ -855,6 +875,8 @@ public class DefaultQualityHookTest {
 }
 
 
+SOURCES["android/content/pm/ApplicationInfo.java"] = 'package android.content.pm; public class ApplicationInfo {public String sourceDir="module.apk";}'
+
 QUALITY_SOURCES["RootGateTest.java"] = SOURCES.pop("RootGateTest.java")
 
 SOURCES["io/github/saycm/huyaplus/VideoCoinTestButton.java"] = """package io.github.saycm.huyaplus;
@@ -869,13 +891,23 @@ final class TaskReminder {
  void event(String task,String target,String state,String detail){}
 }'''
 
-for automation_class in ("DailyAutomation", "TaskLogProvider", "HookStatus", "LiveMenu", "RootAccess", "AutomationRules", "LocalTaskStore",
+for automation_class in ("RiskConsent", "AppUpdateHooks", "GiftPanelHooks", "GiftHeaderHooks", "GiftVisibility", "GiftCatalog", "HomeHooks", "MineHooks", "LiveMenuHooks", "QualityHooks", "LiveRoomHooks", "DisplayAdHooks", "TaskCenterHooks", "FreeGiftClickAutomation", "FreeGiftClickRunner", "FreeGiftClickScript", "RewardHooks", "ViewVisibility",
+                         "DailyAutomation", "TaskLogProvider", "HookStatus", "LiveMenu", "RootAccess", "AutomationRules", "LocalTaskStore",
                          "NativeTaskAutomation", "NativeTaskRunner", "ReservationTaskRunner", "NativeTaskCatalog", "TaskWire", "HuyaTaskClient",
                          "DiceTaskRunner", "DiceTaskCatalog", "DiceMissionRunner", "WelfareSignRunner",
                          "GameTaskCatalog", "GameStartResult", "GameTaskRunner", "RedPacketAutomation", "RedPacketRunner", "RedPacketCatalog", "CumulativeGoldRunner",
                          "HuyaComponents", "HuyaVersion", "HuyaWupTypes"):
     automation_path = f"io/github/saycm/huyaplus/{automation_class}.java"
     SOURCES[automation_path] = (ROOT / "tools/huya-compat-src" / automation_path).read_text(encoding="utf-8")
+SOURCES["io/github/saycm/huyaplus/FreeGiftBackgroundTask.java"] = """package io.github.saycm.huyaplus;
+final class FreeGiftBackgroundTask {
+ final Runnable done;
+ FreeGiftBackgroundTask(android.content.Context c,ClassLoader l,java.util.function.BooleanSupplier allowed,java.util.function.BiConsumer<String,String> log,Runnable done){this.done=done;}
+ void start(){done.run();} void cancel(){}
+ static boolean isSecondaryTask(android.app.Activity a){return false;}
+ static boolean offerPage(Object v,String u,java.lang.reflect.Method e){return false;}
+}"""
+
 SOURCES["io/github/saycm/huyaplus/LiveQuality.java"] = (
     ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/LiveQuality.java"
 ).read_text(encoding="utf-8")
@@ -1082,21 +1114,19 @@ public class SecondaryGameLifecycleTest {
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             print(result.stdout.strip())
-            result = subprocess.run(
-                [
-                    str(JDK / "bin" / ("java" + EXE)),
-                    "-cp",
-                    os.pathsep.join([str(root / "classes"), str(android)]),
-                    "LoaderLifecycleTest", "13.5.85",
-                ],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            root_cases = [(status, version) for version in ("13.6.1", "13.6.0", "13.5.85")
+            for version in ("13.6.3", "13.6.11"):
+                with self.subTest(lifecycle_version=version):
+                    result = subprocess.run(
+                        [str(JDK / "bin" / ("java" + EXE)), "-cp",
+                         os.pathsep.join([str(root / "classes"), str(android)]),
+                         "LoaderLifecycleTest", version],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            root_cases = [(status, version) for version in ("13.6.1", "13.6.3", "13.6.11")
                           for status in ("granted", "denied", "missing", "unavailable")]
             root_cases += [("granted", version)
-                           for version in ("13.5.44", "13.5.58", "13.5.61", "13.5.62", "13.5.63",
+                           for version in ("13.5.85", "13.6.0", "13.6.2", "13.5.44", "13.5.58", "13.5.61", "13.5.62", "13.5.63",
                                            "13.5.64", "13.5.80", "13.5.82", "13.6.1.0", "missing")]
             for status, version in root_cases:
                 with self.subTest(root=status, version=version):
@@ -1137,7 +1167,7 @@ public class SecondaryGameLifecycleTest {
             quality_cases = [(case,) for case in (
                 "retry", "switch-error", "enabled-and-fallback", "manual-no-op", "bounded", "stale", "manual", "follow",
                 "notice", "notice-original", "swipe-ready")]
-            quality_cases += [("retry", "13.5.85"), ("retry", "13.6.0"), ("retry", "13.6.1")]
+            quality_cases += [("retry", "13.5.85"), ("retry", "13.6.0"), ("retry", "13.6.1"), ("retry", "13.6.3"), ("retry", "13.6.11")]
             for case in quality_cases:
                 with self.subTest(quality=case):
                     result = subprocess.run(

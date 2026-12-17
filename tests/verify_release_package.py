@@ -33,7 +33,8 @@ def verify(apk, unsigned=False):
         assert props['minApiVersion'] == props['targetApiVersion'] == '102'
         dex = archive.read('classes.dex')
         for name in (b'NativeP2pGuard', b'P2pCdnControl', b'P2pFloatingWindow', b'MonitorUploadControl',
-                     b'13.5.85', b'13.6.0', b'13.6.1', b'ryxq.sza', b'ryxq.pza', b'ryxq.wla',
+                     b'13.6.1', b'13.6.3', b'13.6.11', b'NewReportModule', b'eventWithRef',
+                     b'ryxq.sza', b'ryxq.pza', b'ryxq.wla',
                      b'ryxq.tla', b'ryxq.li6', b'ryxq.n2c', b'ryxq.t2c', b'AdLiveFloatModule',
                      b'liveroomslide.item.live'):
             assert name in dex, name

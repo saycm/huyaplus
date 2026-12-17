@@ -121,11 +121,14 @@ class TaskGroupTests(unittest.TestCase):
         self.assertTrue(activity.exists())
         text = activity.read_text(encoding='utf-8')
         self.assertIn('SystemBarInsets.apply', text)
-        self.assertIn('GlassSettingsBridge.connect', text)
+        self.assertIn('connectSettings(remote -> runOnUiThread', text)
+        module = (source / 'ModuleActivity.java').read_text(encoding='utf-8')
+        self.assertIn('GlassSettingsBridge.connect(settingsConnection)', module)
+        self.assertIn('!isFinishing() && !isDestroyed()', module)
         for name in ('AppDetailActivity', 'TaskSettingsActivity'):
             page = (source / (name + '.java')).read_text(encoding='utf-8')
             resume = page.split('@Override protected void onResume()', 1)[1].split('\n    }', 1)[0]
-            self.assertIn('GlassSettingsBridge.connect', resume)
+            self.assertIn('connectSettings(', resume)
             self.assertIn('!isFinishing() && !isDestroyed()', resume)
         manifest = (ROOT / 'tools/huya-module-src/AndroidManifest.xml').read_text(encoding='utf-8')
         self.assertIn('android:name=".TaskSettingsActivity"', manifest)

@@ -85,6 +85,8 @@ final class HookStatus {
             case "navigation": return "底栏入口";
             case "mall_ai_float": return "商城 AI 浮标";
             case "live_menu": return "直播间菜单";
+            case "gift_panel": return "礼物面板屏蔽";
+            case "app_updates": return "虎牙更新屏蔽";
             case "miniapp_ads": return "小程序广告与奖励";
             case "rewards": return "奖励直领";
             case "ads": return "开屏与推荐广告";

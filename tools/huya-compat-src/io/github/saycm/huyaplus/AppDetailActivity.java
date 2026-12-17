@@ -1,6 +1,5 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -19,7 +18,7 @@ import android.widget.ViewAnimator;
 
 import java.util.Map;
 
-public final class AppDetailActivity extends Activity {
+public final class AppDetailActivity extends ModuleActivity {
     static final String TAB = "settings_tab";
     private static final String PENDING_PREFIX = "detail_pending/";
     private static final int[] QUALITY_BITRATES = {
@@ -69,6 +68,8 @@ public final class AppDetailActivity extends Activity {
         findViewById(R.id.action_live_menu_settings).setOnClickListener(view ->
                 startActivity(new Intent(this, MineSettingsActivity.class)
                         .putExtra(MineSettingsActivity.SHOW_LIVE_MENU, true)));
+        findViewById(R.id.action_gift_settings).setOnClickListener(view ->
+                startActivity(new Intent(this, GiftSettingsActivity.class)));
         automation = new AutomationPanel(this, (LinearLayout) findViewById(R.id.automation_settings));
 
         String version = HuyaVersion.installed(this);
@@ -78,7 +79,8 @@ public final class AppDetailActivity extends Activity {
         if (installed) {
             boolean supported = HuyaVersion.supports(version);
             appStatus.setText(version.isEmpty() ? getString(R.string.app_unknown_version)
-                    : getString(supported ? R.string.app_supported_version
+                    : getString(HuyaVersion.interfaceOnly(version) ? R.string.app_partial_version
+                    : supported ? R.string.app_supported_version
                     : R.string.app_unsupported_version, version));
             appStatus.setTextColor(getColor(supported ? R.color.success_green : R.color.glass_text));
             openApp.setText(R.string.action_open);
@@ -96,6 +98,7 @@ public final class AppDetailActivity extends Activity {
         qualityButton = (Button) findViewById(R.id.action_default_quality);
         qualityButton.setOnClickListener(view -> showQualityDialog());
         updateQualityButton();
+        bindSwitch(R.id.switch_block_updates_value, GlassSettings.KEY_BLOCK_UPDATES);
         bindSwitch(R.id.switch_ads_value, GlassSettings.KEY_ADS);
         bindSwitch(R.id.switch_recommend_video_value, GlassSettings.KEY_RECOMMEND_VIDEO);
         bindSwitch(R.id.switch_rewards_value, GlassSettings.KEY_REWARDS);
@@ -109,7 +112,7 @@ public final class AppDetailActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         updateHookStatus();
-        GlassSettingsBridge.connect(remote -> runOnUiThread(() -> {
+        connectSettings(remote -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) onRemoteConnected(remote);
         }));
     }
@@ -165,6 +168,7 @@ public final class AppDetailActivity extends Activity {
         }
         serviceConnected = publishPending(remote);
         prefs = serviceConnected ? remote : getSharedPreferences(GlassSettings.PREFS, MODE_PRIVATE);
+        syncSwitch(R.id.switch_block_updates_value, GlassSettings.KEY_BLOCK_UPDATES);
         syncSwitch(R.id.switch_ads_value, GlassSettings.KEY_ADS);
         syncSwitch(R.id.switch_recommend_video_value, GlassSettings.KEY_RECOMMEND_VIDEO);
         syncSwitch(R.id.switch_rewards_value, GlassSettings.KEY_REWARDS);

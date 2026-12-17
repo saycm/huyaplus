@@ -1,11 +1,10 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.widget.Switch;
 import android.widget.Toast;
 
-public final class ModulePreferencesActivity extends Activity {
+public final class ModulePreferencesActivity extends ModuleActivity {
     private Switch hideIcon;
 
     @Override protected void onCreate(Bundle state) {

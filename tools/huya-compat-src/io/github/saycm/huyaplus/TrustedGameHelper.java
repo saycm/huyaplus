@@ -97,10 +97,12 @@ public final class TrustedGameHelper {
                 if (!line.startsWith("START ") || started) throw new IllegalArgumentException("Invalid helper command");
                 String action = new String(Base64.getDecoder().decode(line.substring(6)), StandardCharsets.UTF_8);
                 boolean video = NativeVideoRoute.valid(action);
-                if (action.length() > 8192 || !video && (Process.myUid() == 1000
+                boolean freeGift = NativeFreeGiftRoute.valid(action);
+                if (action.length() > 8192 || !video && !freeGift && (Process.myUid() == 1000
                         || NativeGameRoute.gameKey(action).isEmpty()))
                     throw new IllegalArgumentException("Invalid native route");
-                Intent intent = video ? NativeVideoRoute.intent(action) : NativeGameRoute.intent(action);
+                Intent intent = video ? NativeVideoRoute.intent(action)
+                        : freeGift ? NativeFreeGiftRoute.intent(action) : NativeGameRoute.intent(action);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(display.getDisplay().getDisplayId());

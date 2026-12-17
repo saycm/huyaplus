@@ -244,7 +244,12 @@ public class NativeTasksTest {
      old(45,"下载并安装合作应用",1,0))));
    require(impossible.isEmpty(),"obviously unsupported tasks were not deleted");
    require(NativeTaskCatalog.intervalSeconds("30")==30,"interval");
-   for(String bad:new String[]{"0","4","601","-1","5.5","abc"}){
+   require(NativeTaskCatalog.intervalSeconds("20")==20,"minimum interval");
+   require(NativeTaskCatalog.intervalSeconds("600")==600,"maximum interval");
+   for(String old:new String[]{"5","10","19"})
+    require(NativeTaskCatalog.configuredIntervalSeconds(old)==20,"old interval was not raised to 20 seconds");
+   require(NativeTaskCatalog.configuredIntervalSeconds("30")==30,"default interval changed");
+   for(String bad:new String[]{"0","4","5","10","19","601","-1","5.5","abc"}){
     try{NativeTaskCatalog.intervalSeconds(bad);throw new AssertionError("invalid interval");}
     catch(IllegalArgumentException expectedError){}
    }return;
@@ -550,6 +555,66 @@ public class NativeTransportTest {
                                              "io.github.saycm.huyaplus.NativeTransportTest", case],
                                             capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
                     self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_transport_executes_cache_type_scheduler_variant(self):
+        with tempfile.TemporaryDirectory(prefix="wup-execute-") as folder:
+            root = Path(folder)
+            stubs = {
+                "com/duowan/ark/http/v2/CacheType.java": (
+                    "package com.duowan.ark.http.v2;public final class CacheType {}"),
+                "io/github/saycm/huyaplus/NativeTaskRunner.java": '''
+package io.github.saycm.huyaplus;
+public final class NativeTaskRunner {
+ public interface Reply {void complete(TaskWire.Struct body,int code);}
+ public interface ActionReply {void complete(boolean accepted,String detail);}
+}''',
+                "io/github/saycm/huyaplus/ExecuteRequestProbe.java": '''
+package io.github.saycm.huyaplus;
+import java.lang.reflect.Method;
+public class ExecuteRequestProbe {
+ static class LegacyRequest {
+  int calls;
+  public void execute(){calls++;}
+ }
+ static class CurrentRequest {
+  int calls;
+  public void execute(com.duowan.ark.http.v2.CacheType cache){
+   if(cache!=null)throw new AssertionError("cache type must remain null");
+   calls++;
+  }
+ }
+ public static void main(String[] args)throws Exception {
+  Method execute=HuyaTaskClient.class.getDeclaredMethod("executeRequest",Object.class);
+  execute.setAccessible(true);
+  LegacyRequest legacy=new LegacyRequest();
+  execute.invoke(null,legacy);
+  if(legacy.calls!=1)throw new AssertionError("legacy execute() not used");
+  CurrentRequest current=new CurrentRequest();
+  execute.invoke(null,current);
+  if(current.calls!=1)throw new AssertionError("execute(CacheType) not used");
+ }
+}''',
+            }
+            sources = []
+            for name, text in stubs.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+                sources.append(str(path))
+            sources += [
+                str(ROOT / f"tools/huya-compat-src/io/github/saycm/huyaplus/{name}.java")
+                for name in ("TaskWire", "HuyaTaskClient", "HuyaWupTypes", "HuyaComponents")
+            ]
+            result = subprocess.run(
+                [str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8",
+                 "-d", str(root), *sources],
+                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run(
+                [str(JDK / "bin" / ("java" + EXE)), "-cp", str(root),
+                 "io.github.saycm.huyaplus.ExecuteRequestProbe"],
+                capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_wire_catalog_and_serial_runner(self):
         with tempfile.TemporaryDirectory(prefix="native-tasks-") as folder:

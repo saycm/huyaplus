@@ -3,8 +3,11 @@ package io.github.saycm.huyaplus;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 final class MonitorUploadControl {
@@ -41,7 +44,7 @@ final class MonitorUploadControl {
             }
             if (adConfigReceived == null)
                 throw new ClassNotFoundException("ad config callback");
-            Method[] targets = {
+            List<Method> targets = new ArrayList<>(Arrays.asList(
                 writer.getDeclaredMethod("a", loader.loadClass("com.duowan.monitor.jce.MetricDetail")),
                 loader.loadClass("com.duowan.monitor.core.WupWriter$a").getDeclaredMethod("run"),
                 loader.loadClass(MONITOR_RUNNERS[profile]).getDeclaredMethod("run"),
@@ -62,7 +65,8 @@ final class MonitorUploadControl {
                                 loader.loadClass(STATISTICS_OPTIONS[profile])),
                 loader.loadClass("com.tencent.ams.monitor.metric.AdMetricService")
                         .getDeclaredMethod("sendOnNetworkThread", Collection.class)
-            };
+            ));
+            addNewReportTargets(loader, targets);
             for (Method target : targets) {
                 if (target.getReturnType() != void.class)
                     throw new IllegalStateException("monitor interface mismatch");
@@ -71,5 +75,23 @@ final class MonitorUploadControl {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("monitor upload interface mismatch", failure);
         }
+    }
+
+    private static void addNewReportTargets(ClassLoader loader, List<Method> targets)
+            throws ReflectiveOperationException {
+        Class<?> reporter;
+        try {
+            reporter = loader.loadClass("com.duowan.newreport.NewReportModule");
+        } catch (ClassNotFoundException unavailable) {
+            return;
+        }
+        Class<?> ref = loader.loadClass("com.duowan.ark.util.ref.data.RefInfo");
+        // Keep popup display counters and cooldowns intact; block only event submission.
+        targets.add(reporter.getDeclaredMethod("event", String.class));
+        targets.add(reporter.getDeclaredMethod("eventWithRef", String.class, ref));
+        targets.add(reporter.getDeclaredMethod("eventWithRef", String.class, ref, Map.class));
+        targets.add(reporter.getDeclaredMethod("eventWithRef", String.class, ref, Map.class, Map.class));
+        targets.add(reporter.getDeclaredMethod("eventWithRef", String.class, ref,
+                loader.loadClass("com.google.gson.JsonObject")));
     }
 }

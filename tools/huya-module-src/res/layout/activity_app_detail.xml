@@ -21,6 +21,17 @@
         android:layout_weight="1" android:measureAllChildren="false">
         <ScrollView android:id="@+id/general_scroll" style="@style/Page">
             <LinearLayout style="@style/Column">
+                <TextView style="@style/Label.Section" android:text="应用更新" />
+                <LinearLayout style="@style/Column.Card">
+                    <LinearLayout style="@style/Row.Option">
+                        <LinearLayout style="@style/Flex">
+                            <TextView style="@style/Label" android:text="@string/feature_block_updates" />
+                            <TextView style="@style/Label.Caption" android:text="@string/feature_block_updates_desc" />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switch_block_updates_value" style="@style/OptionToggle"
+                            android:contentDescription="@string/feature_block_updates" />
+                    </LinearLayout>
+                </LinearLayout>
                 <TextView style="@style/Label.Section" android:text="直播画质" />
                 <LinearLayout android:id="@+id/quality_card" style="@style/Column.Card">
                     <LinearLayout style="@style/Row" android:paddingVertical="10dp">
@@ -93,6 +104,9 @@
                     <View style="@style/Line" />
                     <TextView android:id="@+id/action_live_menu_settings" style="@style/Label.Link"
                         android:drawableStart="@drawable/ic_live" android:text="@string/live_menu_settings_title" />
+                    <View style="@style/Line" />
+                    <TextView android:id="@+id/action_gift_settings" style="@style/Label.Link"
+                        android:drawableStart="@drawable/ic_live" android:text="礼物屏蔽" />
                     <View style="@style/Line" />
                     <TextView android:id="@+id/action_mine_settings" style="@style/Label.Link"
                         android:drawableStart="@drawable/ic_profile" android:text="@string/mine_settings_title" />

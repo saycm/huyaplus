@@ -41,7 +41,9 @@ public final class HookRegistrationTest {
   tracked.setAccessible(true);
   Method find=HuyaCompatEntry.class.getDeclaredMethod("findMethod",Class.class,String.class,int.class);
   find.setAccessible(true);
-  Method lists=HuyaCompatEntry.class.getDeclaredMethod("hookListAds",ClassLoader.class);
+  var featureField=HuyaCompatEntry.class.getDeclaredField("displayAdHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(entry);
+  Method lists=installedHooks.getClass().getDeclaredMethod("hookListAds",ClassLoader.class);
   lists.setAccessible(true);
   Method register=HuyaCompatEntry.class.getDeclaredMethod("registerFeature",String.class,boolean.class,Runnable.class);
   register.setAccessible(true);
@@ -52,7 +54,7 @@ public final class HookRegistrationTest {
    if(args[0].equals("missing"))return;
    try{
     if(args[0].equals("missing-interface"))find.invoke(entry,HookRegistrationTest.class,"sampleMissing",0);
-    if(args[0].equals("missing-mutations"))lists.invoke(entry,entry.getClass().getClassLoader());
+    if(args[0].equals("missing-mutations"))lists.invoke(installedHooks,entry.getClass().getClassLoader());
     var builder=(io.github.libxposed.api.XposedModule.HookBuilder)tracked.invoke(
      entry,HookRegistrationTest.class.getMethod("sample"));
     builder.intercept(chain->chain.proceed());

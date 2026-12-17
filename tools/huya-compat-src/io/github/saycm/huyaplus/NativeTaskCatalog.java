@@ -200,11 +200,22 @@ final class NativeTaskCatalog {
     }
 
     static int intervalSeconds(String input) {
+        return parseInterval(input, 20);
+    }
+
+    static int configuredIntervalSeconds(Object input) {
+        if (!(input instanceof String)) return 30;
+        try { return Math.max(20, parseInterval((String) input, 5)); }
+        catch (IllegalArgumentException invalid) { return 30; }
+    }
+
+    private static int parseInterval(String input, int minimum) {
+        if (input == null) throw new IllegalArgumentException("请填写 20–600 之间的整数秒数");
         try {
             int seconds = Integer.parseInt(input.trim());
-            if (seconds >= 5 && seconds <= 600) return seconds;
+            if (seconds >= minimum && seconds <= 600) return seconds;
         } catch (NumberFormatException ignored) { }
-        throw new IllegalArgumentException("请填写 5–600 之间的整数秒数");
+        throw new IllegalArgumentException("请填写 20–600 之间的整数秒数");
     }
 
     static List<Task> read(TaskWire.Struct response) {

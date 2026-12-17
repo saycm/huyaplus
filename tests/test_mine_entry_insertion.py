@@ -301,8 +301,10 @@ public class MineEntryInsertionTest {
  }
  public static void main(String[] args)throws Throwable{
   HuyaCompatEntry entry=new HuyaCompatEntry();
-  Method install=HuyaCompatEntry.class.getDeclaredMethod("hookMinePage",ClassLoader.class);
-  install.setAccessible(true);install.invoke(entry,MineEntryInsertionTest.class.getClassLoader());
+  var featureField=HuyaCompatEntry.class.getDeclaredField("mineHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(entry);
+  Method install=installedHooks.getClass().getDeclaredMethod("hookMinePage",ClassLoader.class);
+  install.setAccessible(true);install.invoke(installedHooks,MineEntryInsertionTest.class.getClassLoader());
   Set<String> hidden=new HashSet<>();
   Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");prefs.setAccessible(true);
   prefs.set(entry,Proxy.newProxyInstance(MineEntryInsertionTest.class.getClassLoader(),

@@ -377,6 +377,7 @@ public class DailyEngineTest {
         &&GlassSettings.KEY_VIDEO_COINS.equals(values[0])
       ||"parallel-gift-video".equals(args[0])&&GlassSettings.KEY_AUTO_GIFT.equals(values[0]);
     if("getString".equals(method.getName()))return GlassSettings.KEY_TASK_INTERVAL.equals(values[0])?"5":"";
+    if("getAll".equals(method.getName()))return java.util.Map.of(GlassSettings.KEY_TASK_INTERVAL,"5");
     throw new AssertionError("Unexpected preference access");
    });
   Context context=new Context();XposedModule module=new XposedModule(){};
@@ -425,7 +426,7 @@ public class DailyEngineTest {
    TestServer.drop=true;
    engine.onOpen(context);Handler.advance(1000);
    axa.uid=222;TestServer.drop=false;
-   engine.onOpen(context);Handler.advance(90000);
+   engine.onOpen(context);Handler.advance(360000);
    Field pending=DailyAutomation.class.getDeclaredField("pendingLogin");pending.setAccessible(true);
    if(TestServer.lists!=2||TestServer.signs!=2||pending.getLong(engine)!=0)
     throw new AssertionError("new account stranded after old badges: lists="+TestServer.lists
@@ -434,7 +435,7 @@ public class DailyEngineTest {
   }
   if("parallel-gift-video".equals(args[0])){
    VideoCoinAutomation.hold=true;
-   engine.onOpen(context);Handler.advance(10000);
+   engine.onOpen(context);Handler.advance(40000);
    if(VideoCoinAutomation.starts!=1||LocalTaskStore.localEvents.stream().noneMatch(
      row->"免费虎粮".equals(row.getString("task",""))&&row.getString("detail","").contains("未配置")))
     throw new AssertionError("held video blocked the independent gift configuration check");
@@ -442,7 +443,7 @@ public class DailyEngineTest {
   }
   if("parallel-badges-video".equals(args[0])){
    TestServer.drop=true;VideoCoinAutomation.hold=true;
-   engine.onOpen(context);Handler.advance(10000);
+   engine.onOpen(context);Handler.advance(40000);
    if(VideoCoinAutomation.starts!=1||TestServer.signs!=0)
     throw new AssertionError("unanswered badge tree blocked the independent background video tree");
    return;
@@ -469,13 +470,15 @@ public class DailyEngineTest {
    return;
   }
   engine.onOpen(context);
+  Field intervalField=DailyAutomation.class.getDeclaredField("requestInterval");intervalField.setAccessible(true);
+  if(intervalField.getLong(engine)!=20000L)throw new AssertionError("legacy five-second setting was not raised to twenty seconds");
   if("disable-running".equals(args[0])){
    signOn[0]=false;
    Handler.advance(40000);
    if(TestServer.signs!=0)throw new AssertionError("disabled queue sent sign requests");
    return;
   }
-  Handler.advance(90000);
+  Handler.advance(360000);
   int lists=TestServer.lists,signs=TestServer.signs;
   if("sync-incremental".equals(args[0])||"sync-null".equals(args[0])){
    for(Thread thread:Thread.getAllStackTraces().keySet())
@@ -510,7 +513,7 @@ public class DailyEngineTest {
   if("stale-sign-status".equals(args[0])||"malformed-sign-receipt".equals(args[0])){
    if(signs!=2)throw new AssertionError("first badge run incomplete");
    engine.onOpen(context);
-   Handler.advance(90000);
+   Handler.advance(360000);
    if(TestServer.lists!=2||TestServer.signs!=2)throw new AssertionError("an uncertain sign was sent again");
    return;
   }
@@ -544,7 +547,7 @@ public class DailyEngineTest {
    int[] calls={0};boolean[] accepted={false};
    engine.sendDiceGrain(axa.uid,"2099-01-01",new AutomationRules.GrainPart(55,1,1,1),
     ()->!args[0].equals("dice-off"),(ok,detail)->{calls[0]++;accepted[0]=ok;});
-   Handler.advance(100000);
+   Handler.advance(400000);
    if(calls[0]!=1||accepted[0])throw new AssertionError("disabled/busy/unavailable gift incorrectly completed");
    if(TestServer.lists!=0||TestServer.signs!=0)throw new AssertionError("dice gift ran other daily tasks");
    return;
@@ -593,7 +596,7 @@ public class DailyEngineTest {
     throw new AssertionError("incorrect reward or sign outcome");
    if("sign-rejected".equals(args[0])&&!has("未完成"))throw new AssertionError("rejected sign marked successful");
    TestServer.rejectSign=false;
-   engine.onOpen(context);Handler.advance(90000);
+   engine.onOpen(context);Handler.advance(360000);
    if(TestServer.grainClaims!=claims||TestServer.signs!=(args[0].equals("sign-rejected")?3:2))
     throw new AssertionError("recovery repeated a confirmed reward or sign");
    if(args[0].endsWith("timeout")&&TestServer.lists!=2)
@@ -612,13 +615,13 @@ public class DailyEngineTest {
    XposedModule.call(new bz5(),"onResponse",new Class<?>[]{com.duowan.taf.jce.JceStruct.class,boolean.class},
      new com.duowan.HUYA.FansSignRsp(),false);
    if(bq4.originals!=1)throw new AssertionError("unrelated callback changed");
-   axa.uid=222;engine.onOpen(context);Handler.advance(90000);
+   axa.uid=222;engine.onOpen(context);Handler.advance(360000);
    if(TestServer.lists!=2||TestServer.signs!=4)throw new AssertionError("account not isolated");
   }else if("timeout".equals(args[0])){
    if(lists!=1||signs!=0||!has("结果未确认"))throw new AssertionError("timeout marked complete");
    TestServer.drop=false;
    new DailyAutomation(module,prefs,DailyEngineTest.class.getClassLoader()).onOpen(context);
-   Handler.advance(90000);
+   Handler.advance(360000);
    if(TestServer.lists!=2||TestServer.signs!=2)throw new AssertionError("badge list timeout blocked recovery");
   }else if(lists!=0||signs!=0||!has("跳过"))throw new AssertionError("disabled or logged out ran tasks");
  }

@@ -64,6 +64,12 @@ public final class TaskLogProvider extends ContentProvider {
         String[] callers = getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
         boolean huya = callers != null && Arrays.asList(callers).contains("com.duowan.kiwi");
         if (!owner && !huya) throw new SecurityException("Caller is not allowed");
+        if (GiftVisibility.REGISTER.equals(method)) {
+            if (!huya) throw new SecurityException("Only Huya can register gift catalog entries");
+            GiftVisibility.saveCatalog(getContext(), extras);
+            getContext().getContentResolver().notifyChange(URI, null);
+            return new Bundle();
+        }
         if (LiveMenu.REGISTER.equals(method)) {
             if (!huya) throw new SecurityException("Only Huya can register live-room menu entries");
             if (extras == null || extras.size() > 300) throw new IllegalArgumentException("Invalid live menu");

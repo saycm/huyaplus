@@ -29,6 +29,9 @@ final class NativeTaskAutomation {
     private final SharedPreferences prefs;
     private final LocalTaskStore store;
     private final HuyaTaskClient client;
+    private final ClassLoader loader;
+    private FreeGiftBackgroundTask freeGiftTask;
+    private final Set<String> freeGiftRuns = new HashSet<>();
     private final DailyAutomation gifts;
     private final LongSupplier clock;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -61,6 +64,7 @@ final class NativeTaskAutomation {
                          LocalTaskStore store, DailyAutomation gifts, LongSupplier clock) {
         this.module = module; this.prefs = prefs; this.store = store;
         this.clock = clock;
+        this.loader = loader;
         this.gifts = gifts; client = new HuyaTaskClient(loader,
                 detail -> log("任务诊断", "", "失败", detail));
     }
@@ -71,7 +75,8 @@ final class NativeTaskAutomation {
             Activity activity = (Activity) current;
             if (!activity.isFinishing() && !activity.isDestroyed()
                     && !BackgroundGameDisplay.isSecondaryGameActivity(activity)
-                    && !VideoCoinAutomation.isSecondaryVideo(activity)) {
+                    && !VideoCoinAutomation.isSecondaryVideo(activity)
+                    && !FreeGiftBackgroundTask.isSecondaryTask(activity)) {
                 mainActivity = new WeakReference<>(activity);
             }
         }
@@ -84,6 +89,7 @@ final class NativeTaskAutomation {
         if (gameRunner != null) gameRunner.cancel();
         if (videoRunner != null) videoRunner.cancel();
         if (cumulativeRunner != null) cumulativeRunner.cancel();
+        if (freeGiftTask != null) freeGiftTask.cancel();
     }
 
     void onReady(long account) {
@@ -95,7 +101,7 @@ final class NativeTaskAutomation {
         if (!isIdle()) return;
         String date = currentDate();
         int seconds;
-        try { seconds = NativeTaskCatalog.intervalSeconds(prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")); }
+        try { seconds = NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL)); }
         catch (IllegalArgumentException failure) {
             log("配置", "", "失败", "执行间隔无效，本轮未执行");
             finished.run();
@@ -118,8 +124,42 @@ final class NativeTaskAutomation {
         });
         startTree(RED_PACKETS, done -> RedPacketAutomation.run(account, date, interval, client, prefs, store,
                 () -> date.equals(currentDate()), done), complete);
-        startTree(MEDIA, done -> runGames(account, date, interval,
-                () -> runVideoCoins(account, date, done)), complete);
+        startTree(MEDIA, done -> runFreeGift(account, date,
+                () -> runGames(account, date, interval,
+                        () -> runVideoCoins(account, date, done))), complete);
+    }
+
+    private void runFreeGift(long account, String date, Runnable finished) {
+        if (!prefs.getBoolean(GlassSettings.KEY_FREE_GIFT_CLICKS, false)
+                || !(context instanceof Context) || !freeGiftRuns.add(account + "/" + date)) {
+            finished.run();
+            return;
+        }
+        try {
+            String claimKey = "free-gift-background-clicks/" + account + "/" + date;
+            if (store.hasClaim(claimKey)) {
+                log("每日免费领礼物", "后台", "跳过", "今天已有本轮记录，不重复点击");
+                finished.run();
+                return;
+            }
+            boolean[] clickRecorded = {false};
+            freeGiftTask = new FreeGiftBackgroundTask((Context) context, loader, () -> {
+                try {
+                    return date.equals(currentDate()) && client.loggedInUid() == account
+                            && prefs.getBoolean(GlassSettings.KEY_FREE_GIFT_CLICKS, false);
+                } catch (ReflectiveOperationException | RuntimeException failure) { return false; }
+            }, (state, detail) -> {
+                if ("已点击".equals(state) && !clickRecorded[0]) {
+                    if (!store.claim(claimKey)) throw new IllegalStateException("Free gift click could not be recorded");
+                    clickRecorded[0] = true;
+                }
+                log("每日免费领礼物", "后台", state, detail);
+            }, finished);
+            freeGiftTask.start();
+        } catch (RuntimeException failure) {
+            log("每日免费领礼物", "后台", "未执行", "后台任务接口不可用，其他任务继续执行");
+            finished.run();
+        }
     }
 
     private void startTree(String tree, java.util.function.Consumer<Runnable> start, Runnable finished) {

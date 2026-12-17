@@ -51,8 +51,10 @@ public class MineLiveProbe {
     throw new AssertionError(method.getName());
    });
   Field preferenceField=HuyaCompatEntry.class.getDeclaredField("prefs");preferenceField.setAccessible(true);preferenceField.set(module,prefs);
-  Method install=HuyaCompatEntry.class.getDeclaredMethod("hookMinePage",ClassLoader.class);install.setAccessible(true);
-  install.invoke(module,MineLiveProbe.class.getClassLoader());
+  var featureField=HuyaCompatEntry.class.getDeclaredField("mineHooks");featureField.setAccessible(true);
+  Object installedHooks=featureField.get(module);
+  Method install=installedHooks.getClass().getDeclaredMethod("hookMinePage",ClassLoader.class);install.setAccessible(true);
+  install.invoke(installedHooks,MineLiveProbe.class.getClassLoader());
   LinearLayout root=new LinearLayout(new Host());root.setAttached(true);
   MyRecordNew page=new MyRecordNew();page.data.sId="31";
   GlassSettings.MineEntry[] entries={GlassSettings.MineEntry.FOLLOWING,GlassSettings.MineEntry.HISTORY,

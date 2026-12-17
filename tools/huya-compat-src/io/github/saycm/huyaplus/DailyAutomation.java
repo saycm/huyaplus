@@ -131,8 +131,7 @@ final class DailyAutomation {
         context = current.getApplicationContext();
         HuyaWupTypes.configure(context.getPackageCodePath());
         if (prefs != null) {
-            try { requestInterval = NativeTaskCatalog.intervalSeconds(
-                    prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")) * 1000L; }
+            try { requestInterval = NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL)) * 1000L; }
             catch (IllegalArgumentException failure) {
                 module.log(Log.WARN, "FuckAD", "Invalid automation interval");
             }
@@ -242,7 +241,12 @@ final class DailyAutomation {
             return;
         }
         String day = dayKey(uid);
-        if (afterBadges != null || (day.equals(activeDay) && !isIdle())) return;
+        boolean badgePending = false;
+        try {
+            badgePending = prefs != null && prefs.getBoolean(GlassSettings.KEY_AUTO_SIGN, false)
+                    && !store.hasClaim("badge-tasks/" + day);
+        } catch (RuntimeException ignored) { }
+        if (afterBadges != null || (day.equals(activeDay) && !isIdle() && !badgePending)) return;
         phaseAccount = uid;
         boolean first = seen.add(day);
         boolean sign = prefs != null && prefs.getBoolean(GlassSettings.KEY_AUTO_SIGN, false);
@@ -252,8 +256,7 @@ final class DailyAutomation {
             startNativeTasks(uid, () -> {});
             return;
         }
-        try { requestInterval = NativeTaskCatalog.intervalSeconds(
-                prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")) * 1000L; }
+        try { requestInterval = NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL)) * 1000L; }
         catch (IllegalArgumentException failure) {
             log("配置", "", "失败", "执行间隔无效，未执行每日任务");
             return;
@@ -752,8 +755,7 @@ final class DailyAutomation {
         DailyAutomation sender = diceSender;
         sender.context = context; sender.store = store; sender.account = uid;
         sender.activeDay = uid + "/" + day; sender.grainBudget = -1;
-        sender.requestInterval = NativeTaskCatalog.intervalSeconds(
-                prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30")) * 1000L;
+        sender.requestInterval = NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL)) * 1000L;
         sender.diceGiftAllowed = allowed; sender.diceGrainPart = part;
         sender.diceGiftReply = reply;
         sender.giftRound = new GiftRound(uid, sender.activeDay);

@@ -35,6 +35,7 @@ final class AutomationPanel {
     private Switch backgroundGames;
     private Switch dailyGames;
     private Switch redPackets;
+    private Switch freeGiftClicks;
     private Switch videoCoins;
     private Switch videoCoinButton;
     private Switch backgroundMediaMute;
@@ -83,6 +84,8 @@ final class AutomationPanel {
             label(root, "手动打开的内置游戏可尝试在后台运行，每次限一款、最多 5 分钟。部分游戏需要交互，请在任务中心核对并领奖。重启虎牙生效。", 13);
             dailyGames = toggle(root, "每日小游戏金币任务（实验）", GlassSettings.KEY_DAILY_GAMES);
             label(root, "试玩任务列表中全部可完成的虎牙内置游戏，达标后领取累计奖励。跳过微信和其他应用。重启虎牙生效。", 13);
+            freeGiftClicks = toggle(root, "每日免费礼物后台任务", GlassSettings.KEY_FREE_GIFT_CLICKS);
+            label(root, "每天登录后在独立后台窗口执行，无需停留任务页面。依次点击 4 个观看入口，点击后等待 15 秒复核进度；未确认时停止。需要 Root，奖励以虎牙到账记录为准。修改后重启虎牙。", 13);
             redPackets = toggle(root, "广告红包自动领取（实验）", GlassSettings.KEY_AUTO_RED_PACKETS);
             label(root, "跳过视频，调用原生领奖接口后复核红包状态。确认领取后至少间隔10秒处理下一包；失败或待确认时停止，不重复提交。修改后重启虎牙。", 13);
             videoCoins = toggle(root, "视频金币后台自动领取", GlassSettings.KEY_VIDEO_COINS);
@@ -155,7 +158,7 @@ final class AutomationPanel {
             prefs = remote;
             if (remote == null) {
                 for (View control : new View[]{sign, gift, nativeTasks, dice, diceMissions,
-                        welfareSign, backgroundGames, dailyGames, redPackets, videoCoins, videoCoinButton, backgroundMediaMute, taskReminder, add, interval, refreshTasks}) {
+                        welfareSign, backgroundGames, dailyGames, redPackets, freeGiftClicks, videoCoins, videoCoinButton, backgroundMediaMute, taskReminder, add, interval, refreshTasks}) {
                     if (control != null) control.setEnabled(false);
                 }
                 if (taskList != null) taskList.removeAllViews();
@@ -170,6 +173,7 @@ final class AutomationPanel {
             if (backgroundGames != null) backgroundGames.setChecked(remote.getBoolean(GlassSettings.KEY_BACKGROUND_GAMES, false));
             if (dailyGames != null) dailyGames.setChecked(remote.getBoolean(GlassSettings.KEY_DAILY_GAMES, false));
             if (redPackets != null) redPackets.setChecked(remote.getBoolean(GlassSettings.KEY_AUTO_RED_PACKETS, false));
+            if (freeGiftClicks != null) freeGiftClicks.setChecked(remote.getBoolean(GlassSettings.KEY_FREE_GIFT_CLICKS, false));
             if (videoCoins != null) videoCoins.setChecked(remote.getBoolean(GlassSettings.KEY_VIDEO_COINS, false));
             if (videoCoinButton != null) videoCoinButton.setChecked(remote.getBoolean(GlassSettings.KEY_VIDEO_COIN_BUTTON, false));
             if (backgroundMediaMute != null) backgroundMediaMute.setChecked(remote.getBoolean(GlassSettings.KEY_BACKGROUND_MEDIA_MUTE, true));
@@ -185,6 +189,7 @@ final class AutomationPanel {
             if (backgroundGames != null) backgroundGames.setEnabled(true);
             if (dailyGames != null) dailyGames.setEnabled(true);
             if (redPackets != null) redPackets.setEnabled(true);
+            if (freeGiftClicks != null) freeGiftClicks.setEnabled(true);
             if (videoCoins != null) videoCoins.setEnabled(true);
             if (videoCoinButton != null) videoCoinButton.setEnabled(true);
             if (backgroundMediaMute != null) backgroundMediaMute.setEnabled(true);
@@ -192,7 +197,7 @@ final class AutomationPanel {
             if (dice != null) dice.setEnabled(true);
             if (diceMissions != null) diceMissions.setEnabled(true);
             if (welfareSign != null) welfareSign.setEnabled(true);
-            if (interval != null) { interval.setEnabled(true); showInterval(); }
+            if (interval != null) { interval.setEnabled(true); if (!showInterval()) return; }
             if (refreshTasks != null) { refreshTasks.setEnabled(true); syncTasks(); }
             if (roomList != null) renderRooms();
     }
@@ -310,20 +315,27 @@ final class AutomationPanel {
         return divider;
     }
 
-    private void showInterval() {
-        interval.setText("任务执行间隔 · " + prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30") + " 秒");
+    private boolean showInterval() {
+        String saved;
+        try { saved = prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30"); }
+        catch (ClassCastException invalid) { saved = ""; }
+        String seconds = Integer.toString(NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL)));
+        if (!seconds.equals(saved) && !saveSetting(GlassSettings.KEY_TASK_INTERVAL, seconds)) return false;
+        interval.setText("任务执行间隔 · " + seconds + " 秒");
+        return true;
     }
 
     private void editInterval() {
         EditText input = new EditText(activity);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setTextColor(activity.getColor(R.color.glass_text));
-        input.setText(prefs.getString(GlassSettings.KEY_TASK_INTERVAL, "30"));
+        if (prefs == null) return;
+        input.setText(Integer.toString(NativeTaskCatalog.configuredIntervalSeconds(prefs.getAll().get(GlassSettings.KEY_TASK_INTERVAL))));
         input.setSelectAllOnFocus(true);
         int pad = dp(20);
         input.setPadding(pad, pad, pad, pad);
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("任务执行间隔（5–600 秒）").setView(input)
+                .setTitle("任务执行间隔（20–600 秒）").setView(input)
                 .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             if (prefs == null) { dialog.dismiss(); return; }
@@ -332,7 +344,7 @@ final class AutomationPanel {
                 if (saveSetting(GlassSettings.KEY_TASK_INTERVAL, Integer.toString(seconds))) {
                     showInterval(); dialog.dismiss();
                 }
-            } catch (IllegalArgumentException failure) { input.setError("请填写 5–600 之间的整数秒数"); }
+            } catch (IllegalArgumentException failure) { input.setError("请填写 20–600 之间的整数秒数"); }
         }));
         dialog.show();
     }

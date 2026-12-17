@@ -39,7 +39,8 @@ public class TrustedGameService extends Service {
                 if (width < 1 || height < 1 || width > 4096 || height > 4096
                         || (width > 1080 || height > 1080) && !NativeVideoRoute.valid(action)
                         || density < 1 || density > 1000 || action == null || action.length() > 8192
-                        || NativeGameRoute.gameKey(action).isEmpty() && !NativeVideoRoute.valid(action)) {
+                        || NativeGameRoute.gameKey(action).isEmpty() && !NativeVideoRoute.valid(action)
+                                && !NativeFreeGiftRoute.valid(action)) {
                     throw new IllegalArgumentException("Invalid game request");
                 }
                 start(owner, width, height, density, action);
@@ -127,8 +128,8 @@ public class TrustedGameService extends Service {
         }
 
         private ProcessBuilder helperProcess(String command) {
-            // MIUI checks the calling package against the system UID for the video entry.
-            return (NativeVideoRoute.valid(action)
+            // MIUI requires the system caller identity for owned video and web activity displays.
+            return (NativeVideoRoute.valid(action) || NativeFreeGiftRoute.valid(action)
                     ? new ProcessBuilder("su", "1000", "-c", command)
                     : new ProcessBuilder("su", "-c", command)).redirectErrorStream(true);
         }

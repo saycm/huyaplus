@@ -16,7 +16,7 @@ STUBS = {
 "android/os/RemoteException.java": "package android.os;public class RemoteException extends Exception {}",
 "android/os/Process.java": "package android.os;public class Process {public static int myUid(){return 200;}}",
 "android/os/Parcel.java": """package android.os;public class Parcel {java.util.ArrayList<Object> a=new java.util.ArrayList<>();int n;public static Parcel obtain(){return new Parcel();}public void writeInterfaceToken(String t){a.add(t);}public void enforceInterface(String t){if(!t.equals(a.get(n++)))throw new SecurityException();}public void writeStrongBinder(IBinder b){a.add(b);}public IBinder readStrongBinder(){return (IBinder)a.get(n++);}public void writeInt(int i){a.add(i);}public int readInt(){return (Integer)a.get(n++);}public void writeString(String s){a.add(s);}public String readString(){return (String)a.get(n++);}public void writeNoException(){}public void readException(){}public void recycle(){}}""",
-"android/content/Intent.java": """package android.content;public class Intent {public int flags;public Intent setComponent(ComponentName c){return this;}public Intent addFlags(int f){flags|=f;return this;}public Intent putExtra(String k,String v){return this;}public Intent putExtra(String k,boolean v){return this;}public Intent putExtra(String k,int v){extraKey=k;extraValue=v;return this;}public String extraKey;public int extraValue;}""",
+"android/content/Intent.java": """package android.content;public class Intent {public int flags;public Intent setComponent(ComponentName c){return this;}public Intent addFlags(int f){flags|=f;return this;}public Intent putExtra(String k,String v){return this;}public Intent putExtra(String k,boolean v){return this;}public Intent putExtra(String k,long v){return this;}public Intent putExtra(String k,int v){extraKey=k;extraValue=v;return this;}public String extraKey;public int extraValue;}""",
 "android/content/ComponentName.java": "package android.content;public class ComponentName {public ComponentName(String p,String n){}}",
 "android/content/pm/PackageManager.java": """package android.content.pm;public class PackageManager {public String[] names={\"com.duowan.kiwi\"};public String[] getPackagesForUid(int uid){return names;}}""",
 "android/content/pm/ApplicationInfo.java": "package android.content.pm;public class ApplicationInfo {public String sourceDir=\"/data/app/module's/base.apk\";}",
@@ -158,7 +158,7 @@ public class StartupDeadlineTest {
             jdk = Path(os.environ['JAVA_HOME']) / 'bin'
             result = subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '-d', str(root),
                 *(str(root / name) for name in sources),
-                *(str(APP / name) for name in ('NativeGameRoute.java', 'NativeVideoRoute.java', 'GameStartResult.java'))],
+                *(str(APP / name) for name in ('NativeGameRoute.java', 'NativeVideoRoute.java', 'NativeFreeGiftRoute.java', 'GameStartResult.java'))],
                 capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
             for case in ('timeout', 'cancel', 'destroy', 'ready', 'timeout-eof', 'ready-eof'):
@@ -215,7 +215,7 @@ public class StartupDeadlineTest {
             exe = ".exe" if os.name == "nt" else ""
             result = subprocess.run([str(jdk / ("javac" + exe)), "-encoding", "UTF-8", "-d", str(root),
                 *(str(root / name) for name in stubs),
-                *(str(APP / name) for name in ("TrustedGameHelper.java", "NativeGameRoute.java", "NativeVideoRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
+                *(str(APP / name) for name in ("TrustedGameHelper.java", "NativeGameRoute.java", "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             command = [str(jdk / ("java" + exe)), "-cp", str(root), "io.github.saycm.huyaplus.TrustedGameHelper", "360", "640", "240", "3"]
             route = "https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565"
@@ -236,7 +236,9 @@ public class StartupDeadlineTest {
             result = subprocess.run(command[:1] + ["-Dhelper.uid=1001"] + command[1:], input="", capture_output=True, text=True, timeout=5)
             self.assertEqual(result.stdout.splitlines(), ["HUYA_FAILED ROOT_UNAVAILABLE", "HUYA_CLOSED"])
             video = base64.b64encode(b"https://m.huya.com?hyaction=immersepage&from_type=67").decode()
-            for uid, payload, accepted in ((0, video, True), (1000, video, True), (1000, encoded, False)):
+            gift = base64.b64encode(b"huyaplus-free-gift://activity/123").decode()
+            for uid, payload, accepted in ((0, video, True), (1000, video, True), (1000, encoded, False),
+                                           (0, gift, True), (1000, gift, True)):
                 result = subprocess.run(command[:1] + [f"-Dhelper.uid={uid}"] + command[1:], input=f"START {payload}\nSTOP\n".encode(), capture_output=True, timeout=5)
                 lines = result.stdout.decode().splitlines()
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -270,7 +272,7 @@ public class StartupDeadlineTest {
             exe = ".exe" if os.name == "nt" else ""
             result = subprocess.run([str(jdk / ("javac" + exe)), "-encoding", "UTF-8", "-d", str(root),
                 *(str(root / name) for name in sources),
-                *(str(APP / name) for name in ("TrustedGameService.java", "NativeGameRoute.java", "NativeVideoRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
+                *(str(APP / name) for name in ("TrustedGameService.java", "NativeGameRoute.java", "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run([str(jdk / ("java" + exe)), "-cp", str(root),
                 "io.github.saycm.huyaplus.TrustedBackendTest"], capture_output=True, text=True, timeout=10)

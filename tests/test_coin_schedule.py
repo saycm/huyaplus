@@ -23,6 +23,12 @@ public class CoinScheduleTest {
  static SharedPreferences prefs=new SharedPreferences(){
   public String getString(String key,String fallback){return key.equals(GlassSettings.KEY_TASK_INTERVAL)?"5":
    key.equals(GlassSettings.KEY_DAILY_GAMES_EPOCH)?epoch:fallback;}
+  public Map<String,?> getAll(){
+   Map<String,Object> values=new HashMap<>();
+   values.put(GlassSettings.KEY_TASK_INTERVAL,getString(GlassSettings.KEY_TASK_INTERVAL,""));
+   values.put(GlassSettings.KEY_DAILY_GAMES_EPOCH,getString(GlassSettings.KEY_DAILY_GAMES_EPOCH,""));
+   return values;
+  }
   public boolean getBoolean(String key,boolean fallback){
    if(key.equals(GlassSettings.KEY_NATIVE_TASKS)){if(prefsFail)throw new IllegalStateException("prefs unavailable");return enabled;}
    if(key.equals(GlassSettings.KEY_DAILY_GAMES))return games;
@@ -66,7 +72,7 @@ public class CoinScheduleTest {
    if(test.equals("cumulative-timeout"))HuyaTaskClient.cumulativeDrop=true;
    if(test.equals("cumulative-video")){video=true;VideoCoinAutomation.hold=true;}
    NativeTaskAutomation automation=engine(new LocalTaskStore(),new DailyAutomation());
-   automation.onActivity(new android.app.Activity());automation.onReady(HuyaTaskClient.uid);Handler.advance(30000);
+   automation.onActivity(new android.app.Activity());automation.onReady(HuyaTaskClient.uid);Handler.advance(120000);
    if(test.equals("cumulative-unknown-isolated")){
     Handler.advance(90000);check(HuyaTaskClient.rewards==1&&HuyaTaskClient.mealClaims==1,"unknown cumulative component stopped normal coin rewards");
     check(HuyaTaskClient.cumulativeQueries==0&&HuyaTaskClient.cumulativeClaims==0,"unknown cumulative component was executed");return;
@@ -124,7 +130,7 @@ public class CoinScheduleTest {
    automation.onActivity(new android.app.Activity());int[] finished={0};
    automation.onReady(HuyaTaskClient.uid,()->finished[0]++);Handler.advance(0);
    check(VideoCoinAutomation.starts==1,"video tree waited for unrelated coin task intervals");
-   Handler.advance(60000);
+   Handler.advance(240000);
    check(HuyaTaskClient.reads==1&&HuyaTaskClient.rewards==1,
     "held video tree blocked daily coin queries or rewards");
    check(!automation.isIdle()&&finished[0]==0,"finished coin tree released the still-active video run");
@@ -132,6 +138,7 @@ public class CoinScheduleTest {
     Handler.advance(nextHour()+60000);
     check(HuyaTaskClient.reads==2&&HuyaTaskClient.rewards==2,
      "held video tree blocked the next official hourly coin check");
+    Handler.advance(360000);
    }
    automation.onReady(HuyaTaskClient.uid);Handler.advance(0);
    check(VideoCoinAutomation.starts==1,"another open duplicated the active video tree");
@@ -197,7 +204,7 @@ public class CoinScheduleTest {
     HuyaTaskClient.uid=12;HuyaTaskClient.gameDropRead=false;automation.onReady(12);Handler.advance(10000);
     check(HuyaTaskClient.gameReads==2,"cancelled old phase consumed today's game run cache");return;
    }
-   automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);
+   automation.onReady(HuyaTaskClient.uid);Handler.advance(60000);
    if(test.startsWith("game-reward")){
     boolean accepted=test.equals("game-reward");
     check(HuyaTaskClient.gameClaims==1&&BackgroundGameDisplay.plays==0&&automation.isIdle(),"ready game reward did not use native claim path");
@@ -264,9 +271,9 @@ public class CoinScheduleTest {
    return;
   }
   if(test.equals("initial-hour-boundary")){
-   base=java.time.Instant.parse("2030-01-01T00:59:52Z").toEpochMilli();
+   base=java.time.Instant.parse("2030-01-01T00:59:30Z").toEpochMilli();
    engine(new LocalTaskStore(),new DailyAutomation()).onReady(HuyaTaskClient.uid);
-   Handler.advance(60000);
+   Handler.advance(150000);
    check(HuyaTaskClient.reads==2&&HuyaTaskClient.rewards==1,
     "initial queue crossing an hour missed the current-hour refresh");
    return;
@@ -286,11 +293,11 @@ public class CoinScheduleTest {
   }
   DailyAutomation gifts=new DailyAutomation();
   NativeTaskAutomation automation=engine(new LocalTaskStore(),gifts);
-  automation.onReady(HuyaTaskClient.uid);Handler.advance(60000);
+  automation.onReady(HuyaTaskClient.uid);Handler.advance(360000);
   check(HuyaTaskClient.reads==1,"initial coin list was not queried once");
   if(test.equals("refresh-after-unready"))check(HuyaTaskClient.rewards==0&&HuyaTaskClient.mealClaims==0,
    "a reward was claimed before official readiness");
-  automation.onReady(HuyaTaskClient.uid);Handler.advance(60000);
+  automation.onReady(HuyaTaskClient.uid);Handler.advance(360000);
   check(HuyaTaskClient.reads==1,"same-hour reopen polled the coin list");
   long boundary=nextHour();Handler.advance(boundary-1);
   check(HuyaTaskClient.reads==1,"coin list was polled before the next hour");
@@ -299,7 +306,7 @@ public class CoinScheduleTest {
   if(test.equals("task-switch-stop"))taskEnabled=false;
   if(test.equals("busy-recheck"))gifts.idle=false;
   if(test.equals("refresh-after-unready"))HuyaTaskClient.mealReady=true;
-  Handler.advance(60001);
+  Handler.advance(360000);
   if(test.equals("cross-day")){
    check(HuyaTaskClient.reads==2,"live Huya coin monitor failed to query at the new-day boundary");
    check("12/2030-01-02".equals(LocalTaskStore.scope),"new-day task catalog kept the previous date scope");
@@ -430,7 +437,7 @@ class CoinScheduleTests(unittest.TestCase):
         package = ROOT / 'tools/huya-compat-src/io/github/saycm/huyaplus'
         sources = {
             'android/content/SharedPreferences.java': '''package android.content;
-public interface SharedPreferences {String getString(String key,String fallback);boolean getBoolean(String key,boolean fallback);}''',
+public interface SharedPreferences {String getString(String key,String fallback);java.util.Map<String,?> getAll();boolean getBoolean(String key,boolean fallback);}''',
             'android/content/Context.java': 'package android.content;public class Context {public Context getApplicationContext(){return this;}}',
             'android/content/Intent.java': 'package android.content;public class Intent {}',
             'android/app/Activity.java': '''package android.app;public class Activity extends android.content.Context {
@@ -482,6 +489,7 @@ final class LocalTaskStore {
  List<AutomationRules.GrainPart> diceGrainPlan(String day){return null;}
  List<AutomationRules.GrainPart> saveDiceGrainPlan(String day,List<AutomationRules.GrainPart> plan){return plan;}
 }''',
+            'io/github/saycm/huyaplus/FreeGiftBackgroundTask.java': DAILY_SOURCES['io/github/saycm/huyaplus/FreeGiftBackgroundTask.java'],
             'io/github/saycm/huyaplus/VideoCoinAutomation.java': DAILY_SOURCES[
                 'io/github/saycm/huyaplus/VideoCoinAutomation.java'].replace(
                     'return a.displayId!=0\n &&a.getClass().getName().equals("com.duowan.kiwi.immersepage.impl.ImmersePageActivity")',

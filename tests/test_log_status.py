@@ -167,6 +167,11 @@ final class LiveMenu {static final String REGISTER="register",CATALOG="catalog";
 ''',
     'io/github/saycm/huyaplus/DailyAutomation.java': '''package io.github.saycm.huyaplus;
 final class DailyAutomation {static final String SYNC_LOGS="sync";}''',
+    'io/github/saycm/huyaplus/ModuleActivity.java': '''package io.github.saycm.huyaplus;
+public abstract class ModuleActivity extends android.app.Activity {}''',
+    'io/github/saycm/huyaplus/GiftVisibility.java': '''package io.github.saycm.huyaplus;
+final class GiftVisibility {static final String REGISTER="register_gift_catalog";
+ static void saveCatalog(android.content.Context context,android.os.Bundle entries){}}''',
     'io/github/saycm/huyaplus/SystemBarInsets.java': '''package io.github.saycm.huyaplus;
 final class SystemBarInsets {static void apply(android.view.View view){}}''',
     'io/github/saycm/huyaplus/R.java': '''package io.github.saycm.huyaplus;

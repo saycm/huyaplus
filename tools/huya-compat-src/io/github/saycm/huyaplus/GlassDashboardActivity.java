@@ -1,6 +1,5 @@
 package io.github.saycm.huyaplus;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,7 +11,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
-public final class GlassDashboardActivity extends Activity {
+public final class GlassDashboardActivity extends ModuleActivity {
     private static final long DETECT_TIMEOUT_MS = 4000L;
     private Handler handler;
     private boolean frameworkLoaded;
@@ -127,7 +126,7 @@ public final class GlassDashboardActivity extends Activity {
     private void checkFrameworkState() {
         frameworkLoaded = false;
         setFrameworkStatus(false, false);
-        GlassSettingsBridge.connect(remote -> runOnUiThread(() -> {
+        connectSettings(remote -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             if (remote != null) GlassSettingsBridge.syncRootGrant(getApplicationContext());
             frameworkLoaded = remote != null;
@@ -163,6 +162,11 @@ public final class GlassDashboardActivity extends Activity {
         }
     }
 
+    @Override protected void onPause() {
+        if (handler != null) handler.removeCallbacksAndMessages(null);
+        super.onPause();
+    }
+
     @Override
     protected void onDestroy() {
         if (handler != null) {
@@ -173,6 +177,7 @@ public final class GlassDashboardActivity extends Activity {
 
     private String versionStatus(String version) {
         if (version == null) return getString(R.string.app_missing);
+        if (HuyaVersion.interfaceOnly(version)) return getString(R.string.app_partial_version, version);
         if (supportedVersion) return getString(R.string.app_supported_version, version);
         if (version.isEmpty()) return getString(R.string.app_unknown_version);
         return getString(R.string.app_unsupported_version, version);
