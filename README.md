@@ -56,7 +56,7 @@
 
 | 项目 | 版本或范围 |
 | --- | --- |
-| 模块版本 | 1.33 |
+| 模块版本 | 1.34 |
 | Android | Android 10 及以上（API 29+） |
 | 框架 | 支持 libxposed API 102 的 LSPosed |
 | Root | 在虎牙 plus 首页授权 |
@@ -109,7 +109,7 @@ $env:JAVA_HOME = "C:\Java\jdk-17"
 python tools\build.py
 ```
 
-正常构建会同时编译 Java、界面资源与 ARM64 原生库，生成 `build/HuyaPlus_1.33-unsigned.apk`。原生裁剪前后自动核对运行节和动态接口；未裁剪副本留在 `build/huya/native`。签名后可运行 `python tests/verify_release_package.py <安装包路径>`，核对发布版本、原签名、入口、原生导出与对齐。
+正常构建会同时编译 Java、界面资源与 ARM64 原生库，生成 `build/HuyaPlus_1.34-unsigned.apk`。原生裁剪前后自动核对运行节和动态接口；未裁剪副本留在 `build/huya/native`。签名后可运行 `python tests/verify_release_package.py <安装包路径>`，核对发布版本、原签名、入口、原生导出与对齐。
 
 运行回归测试：
 
