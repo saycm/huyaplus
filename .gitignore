@@ -12,3 +12,4 @@ __pycache__/
 *.dpapi
 .env
 .codex-attachments/
+docs/superpowers/
