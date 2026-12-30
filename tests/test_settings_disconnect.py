@@ -51,10 +51,11 @@ public class Fixtures {
     case "contains":return saved.containsKey(a[0]);
     case "getLong":case "getBoolean":return saved.getOrDefault(a[0],a[1]);
     case "edit":return Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{SharedPreferences.Editor.class},new InvocationHandler(){
-     final Map<String,Object> pending=new HashMap<>();
+     final Map<String,Object> pending=new HashMap<>();boolean cleared;
      public Object invoke(Object p,Method m,Object[] a){
       if(m.getName().startsWith("put")){pending.put((String)a[0],a[1]);return p;}
-      if(m.getName().equals("commit")){if(fail)return false;saved.putAll(pending);return true;}
+      if(m.getName().equals("clear")){cleared=true;return p;}
+      if(m.getName().equals("commit")){if(fail)return false;if(cleared)saved.clear();saved.putAll(pending);return true;}
       throw new AssertionError(m);
      }
     });
@@ -74,7 +75,13 @@ public class DisconnectTest {
   GlassSettingsBridge.Connected page=p->{if(p==null)lost[0]++;else bound[0]++;};
   GlassSettingsBridge.connect(page);
   XposedService first=new XposedService();
+  first.store(GlassSettings.PREFS).saved.put(GlassSettings.KEY_BACKGROUND_GAMES,true);
+  first.store(GlassSettings.PREFS).saved.put(GlassSettings.KEY_DAILY_GAMES,true);
   XposedServiceHelper.listener.onServiceBind(first);
+  check(!first.getRemotePreferences(GlassSettings.PREFS).getBoolean(GlassSettings.KEY_BACKGROUND_GAMES,true)
+    &&!first.getRemotePreferences(GlassSettings.PREFS).getBoolean(GlassSettings.KEY_DAILY_GAMES,true),"bridge did not close legacy game switches");
+  check(first.getRemotePreferences(GlassSettings.PREFS).getBoolean(GlassSettings.KEY_GAME_TASKS_HIDDEN_RESET,false),"bridge did not finish game reset");
+  first.store(GlassSettings.PREFS).saved.put(GlassSettings.KEY_DAILY_GAMES,true);
   check(!RiskConsent.accepted(first.getRemotePreferences(RiskConsent.PREFS),66),"fresh version was authorized");
   check(RiskConsent.confirm(Fixtures.local(RiskConsent.PREFS).prefs,66,RiskConsent.PHRASE),"local confirmation failed");
   first.store(RiskConsent.PREFS).fail=true;
@@ -83,6 +90,7 @@ public class DisconnectTest {
   GlassSettingsBridge.disconnect(page);
   GlassSettingsBridge.connect(page);
   bound[0]--; // Keep subsequent connection-count assertions independent of this resume.
+  check(first.getRemotePreferences(GlassSettings.PREFS).getBoolean(GlassSettings.KEY_DAILY_GAMES,false),"reconnect disabled manually re-enabled games");
   check(RiskConsent.accepted(first.getRemotePreferences(RiskConsent.PREFS),66),
     "page resume did not retry consent while the service stayed connected");
   check(RiskConsent.accepted(first.getRemotePreferences(RiskConsent.PREFS),66),"host cannot see current confirmation");
@@ -121,7 +129,7 @@ class SettingsDisconnectTest(unittest.TestCase):
    for name,text in SOURCES.items():
     path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text,encoding='utf8');files.append(str(path))
    package=ROOT/'tools/huya-compat-src/io/github/saycm/huyaplus'
-   files += [str(package/(name+'.java')) for name in ('GlassSettings','GlassSettingsBridge','RiskConsent','GiftVisibility')]
+   files += [str(package/(name+'.java')) for name in ('GlassSettings','GlassSettingsBridge','TaskSettingsStore','RiskConsent','GiftVisibility')]
    java=Path(os.environ['JAVA_HOME'])/'bin';android=Path(os.environ['ANDROID_HOME'])/'platforms/android-36/android.jar'
    cp=os.pathsep.join((str(folder),str(android)))
    result=subprocess.run([java/'javac.exe','-encoding','UTF-8','-cp',cp,'-d',folder,*files],capture_output=True,text=True)

@@ -249,6 +249,15 @@ class BackgroundVideoPolicyTests(unittest.TestCase):
         harness = HARNESS.replace('cg6', 'li6')
         self.run_policy_cases(('normal', 'bitrate-order', 'preload'), stubs, harness)
 
+    def test_13622_renamed_video_source_and_live_controller(self):
+        stubs = {
+            name.replace('hu5', 'su5').replace('cg6', 'gg6'):
+            text.replace('hu5', 'su5').replace('cg6', 'gg6')
+            for name, text in STUBS.items()
+        }
+        harness = HARNESS.replace('hu5', 'su5').replace('cg6', 'gg6')
+        self.run_policy_cases(('normal', 'bitrate-order', 'preload'), stubs, harness)
+
     def run_policy_cases(self, cases, stubs=None, harness=None):
         source=SOURCE/'BackgroundVideoPolicy.java'
         self.assertTrue(source.exists(), 'background video has no mute/quality policy')

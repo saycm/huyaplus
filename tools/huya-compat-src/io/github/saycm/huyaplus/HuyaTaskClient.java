@@ -163,7 +163,6 @@ final class HuyaTaskClient {
             boolean query = "wupui".equals(servant) && ("getLiveBoxUserGrowthPage".equals(function)
                     || "getGoldCoinCumulativeTask".equals(function));
             boolean watchClaim = "wupui".equals(servant) && "receiveGoldCoinWatchVideoReward".equals(function);
-            boolean games = "wupui".equals(servant) && "getMiniGameTaskList".equals(function);
             boolean reward = "wupui".equals(servant) && "receiveRewardTaskPrize".equals(function);
             boolean userReward = "commui".equals(servant) && "receiveUserLevelTaskPrize".equals(function);
             boolean progress = "commui".equals(servant)
@@ -188,7 +187,7 @@ final class HuyaTaskClient {
                     || "getJumpGameTaskList".equals(function)
                     || "claimJumpGameTaskReward".equals(function)
                     || "rollJumpGameDice".equals(function));
-            if (!query && !watchClaim && !games && !reward && !userReward && !progress && !coop && !market && !dice && !meal && !badge && !reservation) {
+            if (!query && !watchClaim && !reward && !userReward && !progress && !coop && !market && !dice && !meal && !badge && !reservation) {
                 throw new IllegalArgumentException("Unsupported task endpoint");
             }
             stage = "会话检查";

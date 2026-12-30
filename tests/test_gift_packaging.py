@@ -28,7 +28,7 @@ class GiftPackagingTests(unittest.TestCase):
                         "Gift settings entry is missing from the customize page")
         app = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
         self.assertIn("GiftSettingsActivity.class", (app / "AppDetailActivity.java").read_text(encoding="utf8"))
-        self.assertIn('registerFeature("gift_panel", true', (app / "HuyaCompatEntry.java").read_text(encoding="utf8"))
+        self.assertIn('registerFeature("gift_panel", true', (app / "PageFeatureInstaller.java").read_text(encoding="utf8"))
 
 if __name__ == "__main__":
     unittest.main()

@@ -99,10 +99,20 @@ public class PropertyContainerViewV2 extends View {
 
 class GiftHeaderTests(unittest.TestCase):
     def test_each_header_switch_restores_views_without_changing_pager_data(self):
+        self.run_header_probe()
+
+    def test_13622_renamed_medal_and_overlay_updates(self):
+        self.run_header_probe(modern=True)
+
+    def run_header_probe(self, modern=False):
         self.assertTrue((PACKAGE / 'GiftHeaderHooks.java').exists(), 'Gift header switches are not implemented')
         with tempfile.TemporaryDirectory(prefix='gift-header-') as temp:
             folder=Path(temp);files=[]
             for name,code in FIXTURES.items():
+                if modern and name.endswith('PropertyContainerViewV2.java'):
+                    code = code.replace('void M()', 'void F()').replace('void H()', 'void A()')
+                if modern and name.endswith('HeaderTest.java'):
+                    code = code.replace('\"M\"', '\"F\"').replace('\"H\"', '\"A\"')
                 path=folder/name;path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_text(code,encoding='utf8');files.append(str(path))
             cp=os.pathsep.join((str(folder),str(SDK/'platforms/android-36/android.jar')))

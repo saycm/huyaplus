@@ -522,9 +522,9 @@ public class NativeTransportTest {
   new HuyaTaskClient(loader).send(12,servant,function,
    request,(body,result)->{calls[0]++;code[0]=result;});
   if(calls[0]!=1)throw new AssertionError("callback delivered "+calls[0]+" times");
-  boolean rejected=Arrays.asList("logout","changed","download","widget-report","game-list-wrong-servant","game-by-id","reserve-wrong-servant","watch-claim-wrong-servant","cumulative-query-wrong-servant").contains(args[0]);
+  boolean rejected=Arrays.asList("logout","changed","download","widget-report","game-list","game-list-wrong-servant","game-by-id","reserve-wrong-servant","watch-claim-wrong-servant","cumulative-query-wrong-servant").contains(args[0]);
   if(rejected&&ryxq.g05.count!=0)throw new AssertionError("unsafe request dispatched");
-  boolean shouldSucceed=Arrays.asList("success","current-version","progress","coop","click","game-list","watch-claim","cumulative-query").contains(args[0])
+  boolean shouldSucceed=Arrays.asList("success","current-version","progress","coop","click","watch-claim","cumulative-query").contains(args[0])
    ||args[0].startsWith("reserve-")&&!args[0].equals("reserve-wrong-servant");
   if((!shouldSucceed)!=(code[0]!=0))throw new AssertionError("response status");
  }

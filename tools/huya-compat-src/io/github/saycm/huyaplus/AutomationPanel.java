@@ -32,8 +32,6 @@ final class AutomationPanel {
     private Switch sign;
     private Switch gift;
     private Switch nativeTasks;
-    private Switch backgroundGames;
-    private Switch dailyGames;
     private Switch redPackets;
     private Switch freeGiftClicks;
     private Switch videoCoins;
@@ -65,7 +63,6 @@ final class AutomationPanel {
             dice = toggle(root, "每日自动投骰子", GlassSettings.KEY_AUTO_DICE);
             label(root, "每天首次打开虎牙后，按执行间隔使用已有免费骰子，不购买次数。", 13);
             diceMissions = toggle(root, "执行骰子任务及领取奖励", GlassSettings.KEY_DICE_MISSIONS);
-            welfareSign = toggle(root, "任务中心每日签到", GlassSettings.KEY_DICE_WELFARE_SIGN);
             label(root, "开启要自动执行的任务。修改后强制停止虎牙再打开。", 13);
             label(root, "送虎粮任务共用每日自动任务里的自定义赠送。配置允许时拆成 3 笔，每个直播间每日总量按原配置。", 13);
             taskSummary = label(root, "骰子任务 · 等待虎牙同步", 14);
@@ -76,14 +73,12 @@ final class AutomationPanel {
             return;
         }
         if (TaskSettingsActivity.DAILY.equals(taskGroup)) {
-            backgroundMediaMute = toggle(root, "后台视频与小游戏静音", GlassSettings.KEY_BACKGROUND_MEDIA_MUTE);
+            welfareSign = toggle(root, "每日自动签到", GlassSettings.KEY_DICE_WELFARE_SIGN);
+            label(root, "每天首次登录后尝试完成当前账号的每日签到，奖励以账号实际活动和服务端结果为准。无需开启骰子任务；不触发看广告、补签或购买。修改后重启虎牙。", 13);
+            backgroundMediaMute = toggle(root, "后台媒体静音", GlassSettings.KEY_BACKGROUND_MEDIA_MUTE);
             label(root, "只静音独立后台窗口，直播和前台播放保留声音。修改后立即生效。", 13);
             nativeTasks = toggle(root, "每日赚金币自动任务", GlassSettings.KEY_NATIVE_TASKS);
             label(root, "打开虎牙后按整点复核金币任务；预约按活动状态处理，跨日继续查询。", 13);
-            backgroundGames = toggle(root, "小游戏后台运行（实验）", GlassSettings.KEY_BACKGROUND_GAMES);
-            label(root, "手动打开的内置游戏可尝试在后台运行，每次限一款、最多 5 分钟。部分游戏需要交互，请在任务中心核对并领奖。重启虎牙生效。", 13);
-            dailyGames = toggle(root, "每日小游戏金币任务（实验）", GlassSettings.KEY_DAILY_GAMES);
-            label(root, "试玩任务列表中全部可完成的虎牙内置游戏，达标后领取累计奖励。跳过微信和其他应用。重启虎牙生效。", 13);
             freeGiftClicks = toggle(root, "每日免费礼物后台任务", GlassSettings.KEY_FREE_GIFT_CLICKS);
             label(root, "每天登录后在独立后台窗口执行，无需停留任务页面。依次点击 4 个观看入口，点击后等待 15 秒复核进度；未确认时停止。需要 Root，奖励以虎牙到账记录为准。修改后重启虎牙。", 13);
             redPackets = toggle(root, "广告红包自动领取（实验）", GlassSettings.KEY_AUTO_RED_PACKETS);
@@ -97,7 +92,6 @@ final class AutomationPanel {
             refreshTasks.setEnabled(false);
             taskList = column();
             root.addView(taskList);
-            label(root, "普通金币任务可逐项开启；小游戏任务由上方独立开关控制。达标后才会领取奖励。", 13);
             return;
         }
         LinearLayout center = section(root, "任务中心");
@@ -158,7 +152,7 @@ final class AutomationPanel {
             prefs = remote;
             if (remote == null) {
                 for (View control : new View[]{sign, gift, nativeTasks, dice, diceMissions,
-                        welfareSign, backgroundGames, dailyGames, redPackets, freeGiftClicks, videoCoins, videoCoinButton, backgroundMediaMute, taskReminder, add, interval, refreshTasks}) {
+                        welfareSign, redPackets, freeGiftClicks, videoCoins, videoCoinButton, backgroundMediaMute, taskReminder, add, interval, refreshTasks}) {
                     if (control != null) control.setEnabled(false);
                 }
                 if (taskList != null) taskList.removeAllViews();
@@ -170,8 +164,6 @@ final class AutomationPanel {
             if (sign != null) sign.setChecked(remote.getBoolean(GlassSettings.KEY_AUTO_SIGN, false));
             if (gift != null) gift.setChecked(remote.getBoolean(GlassSettings.KEY_AUTO_GIFT, false));
             if (nativeTasks != null) nativeTasks.setChecked(remote.getBoolean(GlassSettings.KEY_NATIVE_TASKS, false));
-            if (backgroundGames != null) backgroundGames.setChecked(remote.getBoolean(GlassSettings.KEY_BACKGROUND_GAMES, false));
-            if (dailyGames != null) dailyGames.setChecked(remote.getBoolean(GlassSettings.KEY_DAILY_GAMES, false));
             if (redPackets != null) redPackets.setChecked(remote.getBoolean(GlassSettings.KEY_AUTO_RED_PACKETS, false));
             if (freeGiftClicks != null) freeGiftClicks.setChecked(remote.getBoolean(GlassSettings.KEY_FREE_GIFT_CLICKS, false));
             if (videoCoins != null) videoCoins.setChecked(remote.getBoolean(GlassSettings.KEY_VIDEO_COINS, false));
@@ -186,8 +178,6 @@ final class AutomationPanel {
             if (gift != null) gift.setEnabled(true);
             if (add != null) add.setEnabled(true);
             if (nativeTasks != null) nativeTasks.setEnabled(true);
-            if (backgroundGames != null) backgroundGames.setEnabled(true);
-            if (dailyGames != null) dailyGames.setEnabled(true);
             if (redPackets != null) redPackets.setEnabled(true);
             if (freeGiftClicks != null) freeGiftClicks.setEnabled(true);
             if (videoCoins != null) videoCoins.setEnabled(true);
@@ -259,8 +249,8 @@ final class AutomationPanel {
             String key = task.getString("key", "");
             if (key.isEmpty()) continue;
             if (dicePage != key.startsWith("dice/")) continue;
-            if (!dicePage && !key.startsWith("game/")
-                    && !NativeTaskCatalog.isDailyGoldTask(task.getString("title", ""))) continue;
+            if (key.startsWith("game/")) continue;
+            if (!dicePage && !NativeTaskCatalog.isDailyGoldTask(task.getString("title", ""))) continue;
             if (taskList.getChildCount() > 0) taskList.addView(divider());
             taskList.addView(taskRow(task, key));
             visible++;

@@ -39,6 +39,9 @@ final class MineHooks {
     private volatile WeakReference<View> mineNavigationRoot = new WeakReference<>(null);
     private volatile WeakReference<Object> minePage = new WeakReference<>(null);
     private final Map<View, Map<String, Boolean>> mineSnapshots = new WeakHashMap<>();
+    private final Map<Object, Object[]> mineV2Renders = new WeakHashMap<>();
+    private final Map<android.content.res.Resources, Map<String, Integer>> mineResourceIds = new WeakHashMap<>();
+    private Method mineV2Render;
     private final AtomicBoolean mineRefreshQueued = new AtomicBoolean();
     private final ThreadLocal<Activity> mineClickActivity = new ThreadLocal<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener minePreferencesListener = (preferences, key) -> {
@@ -51,6 +54,7 @@ final class MineHooks {
     }
 
     void hookMinePage(ClassLoader loader) {
+        boolean nativeV2 = hookMineV2(loader);
         hookMineEntry(loader);
         try {
             Class<?> creator = loader.loadClass("com.duowan.kiwi.my.utils.MyTabModuleViewCreator");
@@ -79,15 +83,91 @@ final class MineHooks {
                         : chain.proceed(new Object[]{chain.getArg(0), filtered});
             });
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            if (nativeV2 && failure instanceof NoSuchMethodException) return;
             owner.logFailure(failure);
         }
+    }
+
+    private boolean hookMineV2(ClassLoader loader) {
+        Class<?> content;
+        try { content = loader.loadClass("com.duowan.kiwi.my.mypage.MyPageNewContentView"); }
+        catch (ClassNotFoundException legacyPage) { return false; }
+        try {
+            mineV2Render = content.getDeclaredMethod("render", List.class,
+                    loader.loadClass("com.duowan.HUYA.MyTabV2TaskCenter"));
+            if (mineV2Render.getReturnType() != void.class)
+                throw new NoSuchMethodException("Mine V2 render");
+            owner.trackedHook(mineV2Render).intercept(chain -> {
+                Object original = chain.getArg(0);
+                Object task = chain.getArg(1);
+                mineV2Renders.put(chain.getThisObject(), new Object[]{original, task});
+                Object filtered = original instanceof List ? filterMineV2Modules((List<?>) original) : original;
+                Object result = filtered == original ? chain.proceed()
+                        : chain.proceed(new Object[]{filtered, task});
+                Object container = HuyaCompatEntry.field(chain.getThisObject(), "mModuleContainer");
+                if (container instanceof LinearLayout) {
+                    LinearLayout list = (LinearLayout) container;
+                    if (list.getContext() instanceof Activity) list.post(() -> {
+                        if (list.isAttachedToWindow()) addMineEntry(list, 0, (Activity) list.getContext());
+                    });
+                }
+                return result;
+            });
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            owner.logFailure(failure);
+            return false;
+        }
+    }
+
+    private List<?> filterMineV2Modules(List<?> modules) {
+        if (owner.preferences() == null) return modules;
+        ArrayList<Object> kept = new ArrayList<>(modules.size());
+        for (Object module : modules) {
+            Object kind = HuyaCompatEntry.field(module, "iModuleType");
+            int type = kind instanceof Number ? ((Number) kind).intValue() : -1;
+            GlassSettings.MineCard card = type == 3 ? GlassSettings.MineCard.TASK_CENTER
+                    : type == 4 ? GlassSettings.MineCard.WALLET
+                    : type == 6 ? GlassSettings.MineCard.GAMES : null;
+            if (card != null && owner.preferences().getBoolean(card.key, false)) continue;
+            Object rows = HuyaCompatEntry.field(module, "vEntrances");
+            if ((type == 2 || type == 5 || type == 7) && rows instanceof List) {
+                ArrayList<Object> entries = new ArrayList<>();
+                for (Object row : (List<?>) rows) {
+                    String title = HuyaCompatEntry.text(HuyaCompatEntry.field(row, "sName")).trim();
+                    boolean hide = false;
+                    for (GlassSettings.MineEntry entry : GlassSettings.MineEntry.values()) {
+                        if (entry.title.equals(title) && owner.preferences().getBoolean(entry.key, false)) {
+                            hide = true;
+                            break;
+                        }
+                    }
+                    if (!hide) entries.add(row);
+                }
+                if (entries.size() != ((List<?>) rows).size()) {
+                    if (entries.isEmpty()) continue;
+                    try {
+                        Object copy = copyMineModel(module);
+                        module.getClass().getField("vEntrances").set(copy, entries);
+                        kept.add(copy);
+                        continue;
+                    } catch (ReflectiveOperationException | RuntimeException failure) {
+                        owner.logFailure(failure);
+                    }
+                }
+            }
+            kept.add(module);
+        }
+        return kept.equals(modules) ? modules : kept;
     }
 
     private void hookMineEntry(ClassLoader loader) {
         hookMineNavigation();
         if (owner.preferences() != null) {
             try {
-                owner.preferences().registerOnSharedPreferenceChangeListener(minePreferencesListener);
+                SharedPreferences preferences = owner.preferences();
+                preferences.registerOnSharedPreferenceChangeListener(minePreferencesListener);
+                owner.onFeatureCleanup(() -> preferences.unregisterOnSharedPreferenceChangeListener(minePreferencesListener));
             } catch (RuntimeException | LinkageError failure) {
                 owner.logFailure(failure);
             }
@@ -105,6 +185,7 @@ final class MineHooks {
                         Object hostPage = chain.getThisObject();
                         View root = "onViewCreated".equals(callback) ? (View) chain.getArg(0)
                                 : (View) page.getMethod("getView").invoke(chain.getThisObject());
+                        java.util.function.Consumer<Runnable> cleanup = owner.featureCleanup();
                         if (root != null) root.post(() -> {
                             if (!root.isAttachedToWindow()) return;
                             try {
@@ -113,28 +194,10 @@ final class MineHooks {
                                     minePage = new WeakReference<>(hostPage);
                                 }
                                 if (observedMineRoots.add(root)) {
-                                    WeakReference<View> reference = new WeakReference<>(root);
-                                    ViewTreeObserver.OnGlobalLayoutListener layout = () -> {
-                                        View attached = reference.get();
-                                        if (attached != null && attached.isAttachedToWindow()) updateMineCards(attached);
-                                    };
-                                    root.getViewTreeObserver().addOnGlobalLayoutListener(layout);
-                                    root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                                        private ViewTreeObserver observer = root.getViewTreeObserver();
-
-                                        @Override public void onViewAttachedToWindow(View view) {
-                                            observer = view.getViewTreeObserver();
-                                            observer.addOnGlobalLayoutListener(layout);
-                                            if (mineNavigationRoot.get() == view) requestMineRefresh();
-                                        }
-
-                                        @Override public void onViewDetachedFromWindow(View view) {
-                                            if (observer != null && observer.isAlive()) {
-                                                observer.removeOnGlobalLayoutListener(layout);
-                                            }
-                                            observer = null;
-                                        }
-                                    });
+                                    MineObserver observer = new MineObserver(root);
+                                    observer.onViewAttachedToWindow(root);
+                                    root.addOnAttachStateChangeListener(observer);
+                                    cleanup.accept(() -> HuyaCompatEntry.getMainHandler().post(observer::close));
                                 }
                                 updateMinePage(hostPage, root, rendered);
                             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
@@ -181,8 +244,7 @@ final class MineHooks {
                 ComponentName target = intent == null ? null : intent.getComponent();
                 Activity source = (Activity) chain.getThisObject();
                 if (target == null || !HuyaVersion.PACKAGE_NAME.equals(target.getPackageName())
-                        || (!VideoCoinAutomation.isSecondaryVideo(source)
-                        && !BackgroundGameDisplay.isSecondaryGameActivity(source))) return chain.proceed();
+                        || !VideoCoinAutomation.isSecondaryVideo(source)) return chain.proceed();
                 Activity foreground = mineClickActivity.get();
                 if (foreground == null && !"com.duowan.biz.subscribe.impl.tab.SingleSubscribe".equals(target.getClassName())) {
                     return chain.proceed();
@@ -233,19 +295,65 @@ final class MineHooks {
         Map<String, Boolean> current = mineSnapshot();
         Map<String, Boolean> previous = rendered == null ? mineSnapshots.get(root) : rendered;
         if (previous != null && !previous.equals(current)) {
-            Method refresh = page.getClass().getDeclaredMethod("refreshModuleList");
-            refresh.setAccessible(true);
-            refresh.invoke(page);
+            Object content = HuyaCompatEntry.field(page, "mNewPageContentView");
+            Object[] source = mineV2Renders.get(content);
+            if (source != null && mineV2Render != null) mineV2Render.invoke(content, source);
+            else {
+                Method refresh = page.getClass().getDeclaredMethod("refreshModuleList");
+                refresh.setAccessible(true);
+                refresh.invoke(page);
+            }
             owner.logInfo("mine grid rebuilt after visibility preferences changed");
         }
         mineSnapshots.put(root, current);
         updateMineCards(root);
-        addMineEntry(root);
+        if (HuyaCompatEntry.field(page, "mNewPageContentView") == null) addMineEntry(root);
     }
 
     private View mineView(View root, String name) {
-        int id = root.getResources().getIdentifier(name, "id", HuyaVersion.PACKAGE_NAME);
+        android.content.res.Resources resources = root.getResources();
+        Map<String, Integer> ids = mineResourceIds.computeIfAbsent(resources, ignored -> new LinkedHashMap<>());
+        Integer cached = ids.get(name);
+        int id = cached == null ? resources.getIdentifier(name, "id", HuyaVersion.PACKAGE_NAME) : cached;
+        if (id != 0 && cached == null) ids.put(name, id);
         return id == 0 ? null : root.findViewById(id);
+    }
+
+    private final class MineObserver implements View.OnAttachStateChangeListener {
+        private final WeakReference<View> root;
+        private final ViewTreeObserver.OnGlobalLayoutListener layout;
+        private ViewTreeObserver observer;
+        private boolean closed;
+
+        MineObserver(View view) {
+            root = new WeakReference<>(view);
+            layout = () -> {
+                View attached = root.get();
+                if (!closed && attached != null && attached.isAttachedToWindow()) updateMineCards(attached);
+            };
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            if (closed) return;
+            observer = view.getViewTreeObserver();
+            observer.addOnGlobalLayoutListener(layout);
+            if (mineNavigationRoot.get() == view) requestMineRefresh();
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (observer != null && observer.isAlive()) observer.removeOnGlobalLayoutListener(layout);
+            observer = null;
+        }
+
+        void close() {
+            closed = true;
+            View view = root.get();
+            onViewDetachedFromWindow(view);
+            if (view != null) {
+                view.removeOnAttachStateChangeListener(this);
+                observedMineRoots.remove(view);
+            }
+        }
     }
 
     private void updateMineCards(View root) {
@@ -274,11 +382,17 @@ final class MineHooks {
         if (panel == null || !(panel.getParent() instanceof LinearLayout)
                 || !(root.getContext() instanceof Activity)) return;
         LinearLayout list = (LinearLayout) panel.getParent();
+        View reminder = mineView(root, "improve_reminder");
+        int index = reminder != null && reminder.getParent() == list
+                ? list.indexOfChild(reminder) : list.indexOfChild(panel);
+        addMineEntry(list, index + 1, (Activity) root.getContext());
+    }
+
+    private void addMineEntry(LinearLayout list, int index, Activity activity) {
         if (list.getOrientation() != LinearLayout.VERTICAL
                 || list.findViewWithTag(SETTINGS_ENTRY_TAG) != null) return;
-        Activity activity = (Activity) root.getContext();
-        float density = root.getResources().getDisplayMetrics().density;
-        boolean dark = (root.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        float density = list.getResources().getDisplayMetrics().density;
+        boolean dark = (list.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         LinearLayout entry = new LinearLayout(activity);
         entry.setTag(SETTINGS_ENTRY_TAG);
@@ -306,10 +420,7 @@ final class MineHooks {
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.round(44 * density));
         params.leftMargin = params.rightMargin = Math.round(12 * density);
         params.topMargin = params.bottomMargin = Math.round(8 * density);
-        View reminder = mineView(root, "improve_reminder");
-        int index = reminder != null && reminder.getParent() == list
-                ? list.indexOfChild(reminder) : list.indexOfChild(panel);
-        list.addView(entry, index + 1, params);
+        list.addView(entry, index, params);
     }
 
     private void openModuleSettings(Activity activity) {

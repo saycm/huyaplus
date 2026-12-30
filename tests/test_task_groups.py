@@ -147,7 +147,7 @@ class TaskGroupTests(unittest.TestCase):
                       '            db.delete("tasks", null, null);', store)
         self.assertIn('WHERE slot = 1 AND scope = ?', store)
         provider = (source / 'TaskLogProvider.java').read_text(encoding='utf-8')
-        self.assertIn('"daily_tasks.db", null, 7', provider)
+        self.assertIn('"daily_tasks.db", null, 8', provider)
         self.assertIn('if (oldVersion < 6) db.delete("tasks", null, null);', provider)
         self.assertIn('WHERE updated >= ? AND updated < ?', provider)
         self.assertIn('ZoneId.of("Asia/Shanghai")', provider)

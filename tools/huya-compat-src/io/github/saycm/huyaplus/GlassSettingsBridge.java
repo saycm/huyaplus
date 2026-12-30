@@ -27,7 +27,7 @@ public final class GlassSettingsBridge {
 
     public static synchronized void prepare(Context context) {
         application = context.getApplicationContext();
-        if (boundService != null && connected != null) syncPersistentSettings(connected);
+        if (boundService != null && connected != null && !syncPersistentSettings(connected)) connected = null;
         ensureRegistered();
     }
 
@@ -35,7 +35,7 @@ public final class GlassSettingsBridge {
         callback = current;
         SharedPreferences prefs = connected;
         if (prefs != null) {
-            syncPersistentSettings(prefs);
+            if (!syncPersistentSettings(prefs)) connected = null;
             notifyConnected();
             return;
         }
@@ -89,8 +89,7 @@ public final class GlassSettingsBridge {
             return;
         }
         if (boundService != service) return;
-        connected = prefs;
-        syncPersistentSettings(prefs);
+        connected = syncPersistentSettings(prefs) ? prefs : null;
         notifyConnected();
     }
 
@@ -108,11 +107,18 @@ public final class GlassSettingsBridge {
         }
     }
 
-    private static void syncPersistentSettings(SharedPreferences prefs) {
-        if (application == null) return;
+    private static boolean syncPersistentSettings(SharedPreferences prefs) {
+        if (application == null) return false;
+        TaskSettingsStore tasks = new TaskSettingsStore(
+                application.getSharedPreferences(TaskSettingsStore.PREFS, Context.MODE_PRIVATE));
+        if (!tasks.resetGamesForHiddenEntry(prefs)) {
+            Log.w(TAG, "Game task reset is waiting for synchronization");
+            return false;
+        }
         syncConsent();
         SharedPreferences gifts = application.getSharedPreferences(GiftVisibility.SETTINGS, Context.MODE_PRIVATE);
         if (!GiftVisibility.sync(gifts, prefs)) Log.w(TAG, "Gift settings are waiting for synchronization");
+        return true;
     }
 
     static synchronized boolean syncConsent() {

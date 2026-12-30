@@ -111,7 +111,9 @@ class HomeBannerTests(unittest.TestCase):
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(text, encoding='utf-8')
                 paths.append(str(file))
-            paths += [str(APP / 'HuyaCompatEntry.java'), str(APP / 'GlassSettings.java')]
+            paths += [str(APP / (name + '.java')) for name in ('HuyaCompatEntry', 'GlassSettings',
+                      'FeatureContext', 'FeatureRegistry', 'CoreFeatureInstaller', 'PageFeatureInstaller',
+                      'ContentFeatureInstaller', 'TaskFeatureInstaller')]
             classpath = os.pathsep.join((str(folder), str(SDK / 'platforms/android-36/android.jar')))
             result = subprocess.run([str(JDK / 'bin/javac.exe'), '-encoding', 'UTF-8', '-cp', classpath,
                                      '-d', str(folder), *paths], capture_output=True, text=True, errors='replace')

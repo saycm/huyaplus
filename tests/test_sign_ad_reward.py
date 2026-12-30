@@ -261,7 +261,9 @@ class SignAdRewardTests(unittest.TestCase):
             path.write_text(content, encoding="utf-8")
             sources.append(str(path))
         source = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
-        sources.extend(str(source / (name + ".java")) for name in ("HuyaCompatEntry", "GlassSettings"))
+        sources.extend(str(source / (name + ".java")) for name in ("HuyaCompatEntry", "GlassSettings",
+                       "FeatureContext", "FeatureRegistry", "CoreFeatureInstaller", "PageFeatureInstaller",
+                       "ContentFeatureInstaller", "TaskFeatureInstaller"))
         cls.classpath = os.pathsep.join((str(folder / "classes"), str(SDK / "platforms/android-36/android.jar")))
         result = subprocess.run([
             str(JDK / "bin/javac.exe"), "-encoding", "UTF-8", "-cp", cls.classpath,

@@ -25,7 +25,7 @@ public final class TaskLogProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
-        helper = new SQLiteOpenHelper(getContext(), "daily_tasks.db", null, 7) {
+        helper = new SQLiteOpenHelper(getContext(), "daily_tasks.db", null, 8) {
             @Override public void onCreate(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                         + "time INTEGER NOT NULL, task TEXT NOT NULL, target TEXT NOT NULL, "
@@ -42,6 +42,11 @@ public final class TaskLogProvider extends ContentProvider {
                 if (oldVersion < 3) createTasks(db);
                 if (oldVersion < 6) db.delete("tasks", null, null);
                 if (oldVersion < 7) createHookStatus(db);
+                else if (oldVersion < 8) {
+                    db.execSQL("ALTER TABLE hook_session ADD COLUMN build TEXT NOT NULL DEFAULT ''");
+                    for (String column : new String[]{"hit", "effect", "error"})
+                        db.execSQL("ALTER TABLE hook_features ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''");
+                }
             }
             private void createTasks(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS tasks (task_key TEXT PRIMARY KEY, "
@@ -50,9 +55,11 @@ public final class TaskLogProvider extends ContentProvider {
             }
             private void createHookStatus(SQLiteDatabase db) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS hook_session (slot INTEGER PRIMARY KEY, "
-                        + "process TEXT NOT NULL, session TEXT NOT NULL, started INTEGER NOT NULL, updated INTEGER NOT NULL)");
+                        + "process TEXT NOT NULL, session TEXT NOT NULL, started INTEGER NOT NULL, updated INTEGER NOT NULL, "
+                        + "build TEXT NOT NULL DEFAULT '')");
                 db.execSQL("CREATE TABLE IF NOT EXISTS hook_features (feature TEXT PRIMARY KEY, "
-                        + "state TEXT NOT NULL, reason TEXT NOT NULL)");
+                        + "state TEXT NOT NULL, reason TEXT NOT NULL, hit TEXT NOT NULL DEFAULT '', "
+                        + "effect TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '')");
             }
         };
         return true;
@@ -212,6 +219,7 @@ public final class TaskLogProvider extends ContentProvider {
             session.put("slot", 1);
             session.put("process", "com.duowan.kiwi");
             session.put("session", status.getString("session"));
+            session.put("build", bounded(status.getString("build", "")));
             session.put("started", status.getLong("started"));
             session.put("updated", status.getLong("updated"));
             db.replaceOrThrow("hook_session", null, session);
@@ -224,6 +232,8 @@ public final class TaskLogProvider extends ContentProvider {
                 row.put("feature", feature);
                 row.put("state", state);
                 row.put("reason", bounded(entry.getString("reason", "")));
+                for (String key : new String[]{"hit", "effect", "error"})
+                    row.put(key, bounded(entry.getString(key, "")));
                 db.replaceOrThrow("hook_features", null, row);
             }
             db.setTransactionSuccessful();
@@ -231,20 +241,24 @@ public final class TaskLogProvider extends ContentProvider {
     }
 
     private void readHookStatus(SQLiteDatabase db, Bundle result) {
-        try (Cursor session = db.rawQuery("SELECT process, session, started, updated FROM hook_session WHERE slot = 1", null)) {
+        try (Cursor session = db.rawQuery("SELECT process, session, started, updated, build FROM hook_session WHERE slot = 1", null)) {
             if (!session.moveToFirst()) return;
             result.putString("process", session.getString(0));
             result.putString("session", session.getString(1));
             result.putLong("started", session.getLong(2));
             result.putLong("updated", session.getLong(3));
+            result.putString("build", session.getString(4));
         }
         ArrayList<Bundle> features = new ArrayList<>();
-        try (Cursor rows = db.rawQuery("SELECT feature, state, reason FROM hook_features ORDER BY feature", null)) {
+        try (Cursor rows = db.rawQuery("SELECT feature, state, reason, hit, effect, error FROM hook_features ORDER BY feature", null)) {
             while (rows.moveToNext()) {
                 Bundle entry = new Bundle();
                 entry.putString("feature", rows.getString(0));
                 entry.putString("state", rows.getString(1));
                 entry.putString("reason", rows.getString(2));
+                entry.putString("hit", rows.getString(3));
+                entry.putString("effect", rows.getString(4));
+                entry.putString("error", rows.getString(5));
                 features.add(entry);
             }
         }

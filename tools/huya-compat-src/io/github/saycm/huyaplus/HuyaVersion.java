@@ -5,7 +5,7 @@ import android.content.pm.PackageManager;
 
 final class HuyaVersion {
     static final String PACKAGE_NAME = "com.duowan.kiwi";
-    static final String SUPPORTED = "13.6.1 / 13.6.3 / 13.6.11";
+    static final String SUPPORTED = "13.6.1 / 13.6.3 / 13.6.11 / 13.6.22";
 
     private HuyaVersion() {}
 
@@ -22,6 +22,6 @@ final class HuyaVersion {
 
     static boolean supports(String version) {
         return "13.6.1".equals(version) || "13.6.3".equals(version)
-                || "13.6.11".equals(version);
+                || "13.6.11".equals(version) || "13.6.22".equals(version);
     }
 }

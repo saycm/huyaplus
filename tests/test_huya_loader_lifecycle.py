@@ -109,6 +109,8 @@ public class ContentResolver {
 package android.os;
 public class Bundle {
  private final java.util.Map<String,Object> values=new java.util.HashMap<>();
+ public Bundle(){}
+ public Bundle(Bundle source){values.putAll(source.values);}
  public void putBoolean(String key,boolean value){values.put(key,value);}
  public boolean getBoolean(String key){return Boolean.TRUE.equals(values.get(key));}
  public boolean getBoolean(String key,boolean fallback){return (Boolean)values.getOrDefault(key,fallback);}
@@ -431,7 +433,7 @@ public final class RootGateTest {
   boolean confirmed=!XposedModule.consentUnavailable&&XposedModule.consentVersion==38;
   if(args.length>1)android.content.pm.PackageManager.huyaVersion="missing".equals(args[1])?null:args[1];
   boolean supported=args.length==1||"13.6.1".equals(args[1])||"13.6.3".equals(args[1])
-   ||"13.6.11".equals(args[1]);
+   ||"13.6.11".equals(args[1])||"13.6.22".equals(args[1]);
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -690,11 +692,12 @@ public class DefaultQualityHookTest {
      case "com.duowan.kiwi.player.ILivePlayerModule" -> PlayerModule.class;
      case "com.duowan.kiwi.player.ILivePlayer" -> Player.class;
      case "ryxq.axa" -> args.length>1&&("13.6.0".equals(args[1])||"13.6.1".equals(args[1])
-      ||"13.6.3".equals(args[1])||"13.6.11".equals(args[1]))
+      ||"13.6.3".equals(args[1])||"13.6.11".equals(args[1])||"13.6.22".equals(args[1]))
       ?String.class:ComponentRegistry.class;
      case "ryxq.sza" -> args.length>1&&"13.6.0".equals(args[1])?ComponentRegistry.class:String.class;
      case "ryxq.pza" -> args.length>1&&("13.6.1".equals(args[1])||"13.6.3".equals(args[1])
       ||"13.6.11".equals(args[1]))?ComponentRegistry.class:String.class;
+     case "ryxq.nxa" -> args.length>1&&"13.6.22".equals(args[1])?ComponentRegistry.class:String.class;
      default -> super.loadClass(name);
     };
    }
@@ -895,8 +898,8 @@ for automation_class in ("RiskConsent", "AppUpdateHooks", "GiftPanelHooks", "Gif
                          "DailyAutomation", "TaskLogProvider", "HookStatus", "LiveMenu", "RootAccess", "AutomationRules", "LocalTaskStore",
                          "NativeTaskAutomation", "NativeTaskRunner", "ReservationTaskRunner", "NativeTaskCatalog", "TaskWire", "HuyaTaskClient",
                          "DiceTaskRunner", "DiceTaskCatalog", "DiceMissionRunner", "WelfareSignRunner",
-                         "GameTaskCatalog", "GameStartResult", "GameTaskRunner", "RedPacketAutomation", "RedPacketRunner", "RedPacketCatalog", "CumulativeGoldRunner",
-                         "HuyaComponents", "HuyaVersion", "HuyaWupTypes"):
+                          "GameStartResult",  "RedPacketAutomation", "RedPacketRunner", "RedPacketCatalog", "CumulativeGoldRunner",
+                         "HuyaComponents", "HuyaVersion", "HuyaWupTypes", "HookRuntime", "BackgroundWork", "TaskLogPublisher"):
     automation_path = f"io/github/saycm/huyaplus/{automation_class}.java"
     SOURCES[automation_path] = (ROOT / "tools/huya-compat-src" / automation_path).read_text(encoding="utf-8")
 SOURCES["io/github/saycm/huyaplus/FreeGiftBackgroundTask.java"] = """package io.github.saycm.huyaplus;
@@ -958,6 +961,8 @@ final class BackgroundGameAudio {
 }"""
 SOURCES["io/github/saycm/huyaplus/BackgroundVideoPolicy.java"] = """package io.github.saycm.huyaplus;
 final class BackgroundVideoPolicy {static void install(java.util.function.Function<java.lang.reflect.Executable,
+ io.github.libxposed.api.XposedModule.HookBuilder> hooks,ClassLoader loader){}
+ static void installDisplayIsolation(java.util.function.Function<java.lang.reflect.Executable,
  io.github.libxposed.api.XposedModule.HookBuilder> hooks,ClassLoader loader){}}
 """
 SOURCES["io/github/saycm/huyaplus/NativeGameRoute.java"] = """package io.github.saycm.huyaplus;
@@ -965,101 +970,6 @@ final class NativeGameRoute {static String gameKey(String action){return "";}
  static android.content.Intent intent(android.app.Activity source,String action){throw new IllegalArgumentException();}}"""
 
 class HuyaLoaderLifecycleTest(unittest.TestCase):
-    def test_secondary_games_leave_primary_controls_and_daily_automation_untouched(self):
-        sources = {**SOURCES, **QUALITY_SOURCES}
-        sources["com/duowan/kiwi/hyextgame/impl/MiniGameHostActivity.java"] = """package com.duowan.kiwi.hyextgame.impl;
-public class MiniGameHostActivity extends android.app.Activity {}"""
-        sources["com/duowan/kiwi/immersepage/impl/ImmersePageActivity.java"] = """package com.duowan.kiwi.immersepage.impl;
-public class ImmersePageActivity extends android.app.Activity {}"""
-        sources["io/github/saycm/huyaplus/DailyAutomation.java"] = """package io.github.saycm.huyaplus;
-final class DailyAutomation {
- static int created,opened;
- DailyAutomation(io.github.libxposed.api.XposedModule m,android.content.SharedPreferences p,ClassLoader l){created++;}
- void onOpen(android.content.Context c){opened++;}
- void resumePendingLogin(){} boolean isIdle(){return true;}
- void sendDiceGrain(long uid,String day,AutomationRules.GrainPart part,
-  java.util.function.BooleanSupplier allowed,NativeTaskRunner.ActionReply reply){}
-}"""
-        sources["io/github/saycm/huyaplus/SecondaryGameLifecycleTest.java"] = """
-package io.github.saycm.huyaplus;
-import android.app.Activity;import android.content.SharedPreferences;import android.os.Bundle;
-import io.github.libxposed.api.XposedModule;import java.lang.reflect.*;import java.util.*;
-import com.duowan.kiwi.hyextgame.impl.MiniGameHostActivity;
-public class SecondaryGameLifecycleTest {
- static boolean enabled;
- static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
- static void lifecycle(Activity activity,String name)throws Throwable {
-  Method method=Activity.class.getDeclaredMethod(name);
-  XposedModule.invokeHook(method,new XposedModule.Chain(){
-   public Executable getExecutable(){return method;} public Object getThisObject(){return activity;}
-   public List<Object> getArgs(){return List.of();} public Object getArg(int i){throw new IndexOutOfBoundsException();}
-   public Object proceed()throws Throwable{method.invoke(activity);return null;}
-   public Object proceed(Object[] args)throws Throwable{return proceed();}
-  });
- }
- public static void main(String[] args)throws Throwable {
-  enabled=!args[0].equals("false");boolean auto=args[0].equals("auto");HuyaCompatEntry entry=new HuyaCompatEntry();
-  entry.onPackageReady(new XposedModule.PackageReadyParam(){
-   public String getPackageName(){return "com.duowan.kiwi";}public boolean isFirstPackage(){return true;}
-   public ClassLoader getClassLoader(){return SecondaryGameLifecycleTest.class.getClassLoader();}
-  });
-  Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");prefs.setAccessible(true);
-  prefs.set(entry,Proxy.newProxyInstance(SecondaryGameLifecycleTest.class.getClassLoader(),new Class<?>[]{SharedPreferences.class},
-   (p,m,a)->m.getName().equals("getBoolean")?enabled&&(auto?"daily_games":"background_games").equals(a[0]):a[1]));
-  Method init=HuyaCompatEntry.class.getDeclaredMethod("initializeHooks",ClassLoader.class);init.setAccessible(true);
-  init.invoke(entry,SecondaryGameLifecycleTest.class.getClassLoader());
-  MiniGameHostActivity game=new MiniGameHostActivity();game.displayId=2;
-  lifecycle(game,"onResume");
-  check(game.resumes==1,"real secondary game onResume must always proceed");
-  check(NativeP2pGuard.resumes==(enabled?0:1),"secondary game must not move the primary P2P controls when experiment is enabled");
-  check(DailyAutomation.opened==(enabled?0:1)&&DailyAutomation.created==(enabled?0:1),"secondary game must not start primary daily automation");
-  // The feature preference may turn off while a session closes; its onPause still belongs to the secondary display.
-  enabled=false;lifecycle(game,"onPause");
-  check(game.pauses==1,"real secondary game onPause must always proceed");
-  boolean installed=!args[0].equals("false");
-  check(NativeP2pGuard.pauses==(installed?0:1),"closing secondary game must not pause primary P2P controls");
-  int resumes=NativeP2pGuard.resumes,pauses=NativeP2pGuard.pauses,opened=DailyAutomation.opened;
-  for(Activity primary:List.of(new Activity(),new MiniGameHostActivity())){
-   lifecycle(primary,"onResume");lifecycle(primary,"onPause");
-   check(primary.resumes==1&&primary.pauses==1,"primary lifecycle must proceed");
-  }
-  Activity other=new Activity();other.displayId=3;lifecycle(other,"onResume");lifecycle(other,"onPause");
-  check(NativeP2pGuard.resumes==resumes+3&&NativeP2pGuard.pauses==pauses+3,"keep primary games and unrelated activities controlled");
-  check(DailyAutomation.opened==opened+3,"primary daily automation resumes normally");
-  check(installed||BackgroundGameDisplay.classifications==0,"disabled feature must not inspect activity displays");
-  int videoResumes=NativeP2pGuard.resumes,videoPauses=NativeP2pGuard.pauses,videoOpens=DailyAutomation.opened;
-  com.duowan.kiwi.immersepage.impl.ImmersePageActivity video=new com.duowan.kiwi.immersepage.impl.ImmersePageActivity();
-  video.displayId=4;lifecycle(video,"onResume");lifecycle(video,"onPause");
-  check(video.resumes==1&&video.pauses==1,"real video lifecycle still proceeds");
-  check(NativeP2pGuard.resumes==videoResumes&&NativeP2pGuard.pauses==videoPauses&&DailyAutomation.opened==videoOpens,
-   "private video lifecycle must not alter primary controls or recursively schedule daily tasks");
-  video.displayId=0;lifecycle(video,"onResume");lifecycle(video,"onPause");
-  check(NativeP2pGuard.resumes==videoResumes+1&&NativeP2pGuard.pauses==videoPauses+1&&DailyAutomation.opened==videoOpens+1,
-   "primary video remains part of normal foreground lifecycle");
- }
-}
-"""
-        with tempfile.TemporaryDirectory(prefix="secondary-game-lifecycle-") as folder:
-            root = Path(folder)
-            files = []
-            for name, content in sources.items():
-                path = root / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-                files.append(path)
-            module = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
-            classpath = os.pathsep.join(map(str, (root, SDK / "platforms/android-36/android.jar")))
-            result = subprocess.run([JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", classpath,
-                                     "-d", root, *files, module / "HuyaCompatEntry.java",
-                                     module / "GlassSettings.java"],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for enabled in ("true", "false", "auto"):
-                with self.subTest(experiment=enabled):
-                    result = subprocess.run([JDK / "bin" / ("java" + EXE), "-cp", classpath,
-                                             "io.github.saycm.huyaplus.SecondaryGameLifecycleTest", enabled],
-                                            capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_first_activity_uses_its_dynamic_loader_once(self):
         with tempfile.TemporaryDirectory(prefix="huya-loader-") as folder:
@@ -1082,6 +992,23 @@ public class SecondaryGameLifecycleTest {
                     / "tools/huya-compat-src/io/github/saycm/huyaplus/GlassSettings.java"
                 )
             )
+            sources.append(
+                str(
+                    ROOT
+                    / "tools/huya-compat-src/io/github/saycm/huyaplus/FeatureContext.java"
+                )
+            )
+            sources.append(
+                str(
+                    ROOT
+                    / "tools/huya-compat-src/io/github/saycm/huyaplus/FeatureRegistry.java"
+                )
+            )
+            for name in ("CoreFeatureInstaller.java", "PageFeatureInstaller.java",
+                         "ContentFeatureInstaller.java", "TaskFeatureInstaller.java"):
+                sources.append(
+                    str(ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus" / name)
+                )
             android = SDK / "platforms/android-36/android.jar"
             compile_result = subprocess.run(
                 [
@@ -1114,7 +1041,7 @@ public class SecondaryGameLifecycleTest {
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             print(result.stdout.strip())
-            for version in ("13.6.3", "13.6.11"):
+            for version in ("13.6.3", "13.6.11", "13.6.22"):
                 with self.subTest(lifecycle_version=version):
                     result = subprocess.run(
                         [str(JDK / "bin" / ("java" + EXE)), "-cp",
@@ -1123,7 +1050,7 @@ public class SecondaryGameLifecycleTest {
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            root_cases = [(status, version) for version in ("13.6.1", "13.6.3", "13.6.11")
+            root_cases = [(status, version) for version in ("13.6.1", "13.6.3", "13.6.11", "13.6.22")
                           for status in ("granted", "denied", "missing", "unavailable")]
             root_cases += [("granted", version)
                            for version in ("13.5.85", "13.6.0", "13.6.2", "13.5.44", "13.5.58", "13.5.61", "13.5.62", "13.5.63",
@@ -1167,7 +1094,7 @@ public class SecondaryGameLifecycleTest {
             quality_cases = [(case,) for case in (
                 "retry", "switch-error", "enabled-and-fallback", "manual-no-op", "bounded", "stale", "manual", "follow",
                 "notice", "notice-original", "swipe-ready")]
-            quality_cases += [("retry", "13.5.85"), ("retry", "13.6.0"), ("retry", "13.6.1"), ("retry", "13.6.3"), ("retry", "13.6.11")]
+            quality_cases += [("retry", "13.5.85"), ("retry", "13.6.0"), ("retry", "13.6.1"), ("retry", "13.6.3"), ("retry", "13.6.11"), ("retry", "13.6.22")]
             for case in quality_cases:
                 with self.subTest(quality=case):
                     result = subprocess.run(

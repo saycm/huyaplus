@@ -261,31 +261,6 @@ final class LocalTaskStore extends SQLiteOpenHelper {
         if (onAppend != null) onAppend.run();
     }
 
-    synchronized void replaceGameTasks(String scope, GameTaskCatalog.Snapshot snapshot) {
-        SQLiteDatabase db = getWritableDatabase();
-        if (!matchesTaskScope(db, scope)) return;
-        ArrayList<GameTaskCatalog.Task> tasks = new ArrayList<>(snapshot.tasks);
-        if (snapshot.cumulative != null) tasks.add(snapshot.cumulative);
-        long updated = System.currentTimeMillis();
-        db.beginTransaction();
-        try {
-            db.delete("tasks", "task_key LIKE ?", new String[]{"game/%"});
-            for (int index = 0; index < tasks.size(); index++) {
-                GameTaskCatalog.Task task = tasks.get(index);
-                ContentValues row = new ContentValues();
-                row.put("task_key", trim(task.key()));
-                row.put("title", trim(task.title));
-                row.put("status", trim(task.statusLabel()));
-                row.put("detail", trim(task.statusDetail()));
-                row.put("updated", updated);
-                row.put("sort_order", index);
-                db.insertOrThrow("tasks", null, row);
-            }
-            db.setTransactionSuccessful();
-        } finally { db.endTransaction(); }
-        if (onAppend != null) onAppend.run();
-    }
-
     synchronized ArrayList<Bundle> tasks(String scope) {
         ArrayList<Bundle> entries = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();

@@ -30,6 +30,7 @@ public class CoinScheduleTest {
    return values;
   }
   public boolean getBoolean(String key,boolean fallback){
+   if(key.equals(GlassSettings.KEY_GAME_TASKS_HIDDEN_RESET))return migrated;
    if(key.equals(GlassSettings.KEY_NATIVE_TASKS)){if(prefsFail)throw new IllegalStateException("prefs unavailable");return enabled;}
    if(key.equals(GlassSettings.KEY_DAILY_GAMES))return games;
    if(key.equals(GlassSettings.KEY_VIDEO_COINS))return video;
@@ -37,7 +38,7 @@ public class CoinScheduleTest {
    return false;
   }
  };
- static boolean prefsFail,enabled=true,taskEnabled=true,games,video;static String epoch="first";
+ static boolean prefsFail,enabled=true,taskEnabled=true,games,video,migrated=true;static String epoch="first";
  static NativeTaskAutomation engine(LocalTaskStore store,DailyAutomation gifts)throws Exception{
   return new NativeTaskAutomation(new io.github.libxposed.api.XposedModule(),prefs,
    CoinScheduleTest.class.getClassLoader(),store,gifts,CoinScheduleTest::now);
@@ -115,12 +116,12 @@ public class CoinScheduleTest {
    NativeTaskAutomation automation=engine(new LocalTaskStore(),new DailyAutomation());
    automation.onActivity(new android.app.Activity());int[] finished={0};
    automation.onReady(HuyaTaskClient.uid,()->finished[0]++);Handler.advance(60000);
-   check(BackgroundGameDisplay.plays==1&&VideoCoinAutomation.starts==0,
-    "game and video acquired the shared background display concurrently");
-   check(HuyaTaskClient.rewards==1,"game timer blocked the independent coin tree");
+   check(BackgroundGameDisplay.plays==0&&VideoCoinAutomation.starts==1,
+    "legacy game preference started an excluded game or blocked video");
+   check(HuyaTaskClient.rewards==1,"video blocked the independent coin tree");
    Handler.advance(150000);
-   check(BackgroundGameDisplay.stops==1&&VideoCoinAutomation.starts==1,
-    "video did not wait for game display release before starting");
+   check(BackgroundGameDisplay.stops==0&&VideoCoinAutomation.starts==1,
+    "excluded game callbacks changed the retained video session");
    automation.invalidateTaskLists();Handler.advance(0);
    check(automation.isIdle()&&finished[0]==1,"media tree did not join after cancellation");return;
   }
@@ -163,77 +164,6 @@ public class CoinScheduleTest {
    }
    return;
   }
-  if(test.startsWith("game-")){
-   enabled=false;games=!test.startsWith("game-audit");LocalTaskStore store=new LocalTaskStore();
-   HuyaTaskClient.gameReady=test.startsWith("game-reward")||test.equals("game-unverified");
-   HuyaTaskClient.gameDenied=test.equals("game-reward-denied");HuyaTaskClient.gameUnknown=test.equals("game-reward-unknown");
-   HuyaTaskClient.gameRoute=test.equals("game-unverified")||test.equals("game-entrance")?"unknown":"native:a";
-   HuyaTaskClient.gameEntrance=test.equals("game-entrance");
-   NativeTaskAutomation automation=engine(store,new DailyAutomation());automation.onActivity(new android.app.Activity());
-   if(test.equals("game-busy-recover")||test.equals("game-host-recover")){
-    boolean busy=test.equals("game-busy-recover");Object manual=new Object();android.app.Activity source=new android.app.Activity();
-    automation.onActivity(source);source.gone=!busy;BackgroundGameDisplay.busy=busy;
-    if(busy)BackgroundGameDisplay.INSTANCE.owner=manual;
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(30000);
-    check(automation.isIdle()&&store.claims.isEmpty()&&BackgroundGameDisplay.plays==(busy?1:0),
-     "unresumed start did not finish without consuming daily attempts");
-    if(busy)check(BackgroundGameDisplay.INSTANCE.owner==manual&&BackgroundGameDisplay.stops==0,"busy auto queue closed manual session");
-    int reads=HuyaTaskClient.gameReads;source.gone=false;BackgroundGameDisplay.busy=false;BackgroundGameDisplay.INSTANCE.owner=null;
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);
-    check(HuyaTaskClient.gameReads>reads&&BackgroundGameDisplay.plays==(busy?2:1)&&!automation.isIdle(),
-     "same-process onReady could not recover after busy or host missing without changing epoch");
-    check(!store.claims.isEmpty(),"recovered resumed game did not persist its attempt");return;
-   }
-   if(test.equals("game-audit-retry")||test.equals("game-query-retry")||test.equals("game-malformed-retry")||test.equals("game-query-timeout-retry")){
-    HuyaTaskClient.gameReadError=test.equals("game-audit-retry")||test.equals("game-query-retry");
-    HuyaTaskClient.gameMalformed=test.equals("game-malformed-retry");HuyaTaskClient.gameDropRead=test.equals("game-query-timeout-retry");
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(30000);
-    check(HuyaTaskClient.gameReads==1&&store.gamePublished==0&&BackgroundGameDisplay.plays==0&&automation.isIdle(),
-     "failed first game query continued the queue");
-    HuyaTaskClient.gameReadError=false;HuyaTaskClient.gameMalformed=false;HuyaTaskClient.gameDropRead=false;
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);
-    check(HuyaTaskClient.gameReads==2&&store.gamePublished==1&&BackgroundGameDisplay.plays==(games?1:0),
-     "failed first query consumed today's audit/run slot");return;
-   }
-   if(test.equals("game-stale-start")){
-    HuyaTaskClient.gameDropRead=true;
-    automation.onReady(HuyaTaskClient.uid);HuyaTaskClient.uid=13;
-    automation.invalidateTaskLists();Handler.advance(30000);
-    check(HuyaTaskClient.gameReads==1&&BackgroundGameDisplay.plays==0&&automation.isIdle(),
-     "account change did not cancel the already-started independent game query");
-    HuyaTaskClient.uid=12;HuyaTaskClient.gameDropRead=false;automation.onReady(12);Handler.advance(10000);
-    check(HuyaTaskClient.gameReads==2,"cancelled old phase consumed today's game run cache");return;
-   }
-   automation.onReady(HuyaTaskClient.uid);Handler.advance(60000);
-   if(test.startsWith("game-reward")){
-    boolean accepted=test.equals("game-reward");
-    check(HuyaTaskClient.gameClaims==1&&BackgroundGameDisplay.plays==0&&automation.isIdle(),"ready game reward did not use native claim path");
-    check(HuyaTaskClient.gameReads==(accepted?2:1)&&store.gamePublished==(accepted?2:1),"reward reply bypassed fresh received confirmation or error stop");
-    check(store.successes==(accepted?1:0),"unconfirmed game reward was logged as success");return;
-   }
-   check(HuyaTaskClient.gameReads==1&&store.gamePublished==1,"games were not queried and published independently of coin master");
-   if(test.equals("game-unverified")){
-    check(BackgroundGameDisplay.plays==0&&HuyaTaskClient.gameClaims==0&&automation.isIdle(),"normal gameId without verified native action permitted play or reward");return;
-   }
-   if(test.equals("game-audit")){
-    check(BackgroundGameDisplay.plays==0&&HuyaTaskClient.gameClaims==0&&automation.isIdle(),"disabled audit executed a game/reward");
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);check(HuyaTaskClient.gameReads==1,"same-day audit repeated");return;
-   }
-   check(BackgroundGameDisplay.plays==1&&!automation.isIdle(),"game phase did not retain serial running state");
-   if(test.equals("game-resumed-once")){
-    automation.invalidateTaskLists();Handler.advance(2000);int reads=HuyaTaskClient.gameReads;
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);
-    check(BackgroundGameDisplay.plays==1&&HuyaTaskClient.gameReads==reads&&automation.isIdle(),"real resumed run lost its daily slot");return;
-   }
-   if(test.equals("game-epoch")){
-    epoch="second";Handler.advance(1000);Handler.advance(2000);
-    check(BackgroundGameDisplay.stops==1&&automation.isIdle(),"changed epoch did not stop owned session");
-    automation.onReady(HuyaTaskClient.uid);Handler.advance(10000);
-    check(HuyaTaskClient.gameReads==2&&BackgroundGameDisplay.plays==1,"new epoch skipped query or repeated daily attempt");return;
-   }
-   automation.invalidateTaskLists();Handler.advance(2000);
-   check(BackgroundGameDisplay.stops==1&&automation.isIdle(),"snapshot invalidation did not cancel and release games");return;
-  }
   if(test.equals("hourly-reward-slots")||test.equals("ambiguous-hourly-slots")){
    HuyaTaskClient.meal=false;HuyaTaskClient.dropReward=test.startsWith("ambiguous");
    Host host=new Host();host.start();Handler.advance(30000);
@@ -264,10 +194,10 @@ public class CoinScheduleTest {
    automation.onReady(HuyaTaskClient.uid);Handler.advance(120000);
    check(HuyaTaskClient.reads==1,"initial queue crossing midnight lost the new-day coin monitor");
    check("12/2030-01-02".equals(LocalTaskStore.scope),"initial midnight rollover kept the previous task scope");
-   check(HuyaTaskClient.gameReads==1,"independent initial game query was repeated at the coin day boundary");
+   check(HuyaTaskClient.gameReads==0,"independent initial game query was repeated at the coin day boundary");
    Handler.advance(nextHour()+60000);
    check(HuyaTaskClient.reads==2,"initial midnight rollover did not continue hourly coin checks");
-   check(HuyaTaskClient.gameReads==1,"coin timer restarted an unrelated new-day game phase");
+   check(HuyaTaskClient.gameReads==0,"coin timer restarted an unrelated new-day game phase");
    return;
   }
   if(test.equals("initial-hour-boundary")){
@@ -310,7 +240,7 @@ public class CoinScheduleTest {
   if(test.equals("cross-day")){
    check(HuyaTaskClient.reads==2,"live Huya coin monitor failed to query at the new-day boundary");
    check("12/2030-01-02".equals(LocalTaskStore.scope),"new-day task catalog kept the previous date scope");
-   check(HuyaTaskClient.gameReads==1,"coin rollover restarted unrelated daily games");
+   check(HuyaTaskClient.gameReads==0,"coin rollover restarted unrelated daily games");
    Handler.advance(nextHour()+60000);check(HuyaTaskClient.reads==3,"new-day monitor did not continue by hour");return;
   }
   if(test.endsWith("-stop")){
@@ -485,7 +415,6 @@ final class LocalTaskStore {
  void append(String type,String title,String state,String detail){if(type.equals("小游戏任务")&&state.equals("成功"))successes++;}
  void replaceTasks(String day,List<NativeTaskCatalog.Task> tasks){}
  void replaceDiceTasks(String day,List<DiceTaskCatalog.Task> tasks){}
- void replaceGameTasks(String day,GameTaskCatalog.Snapshot tasks){gamePublished++;}
  List<AutomationRules.GrainPart> diceGrainPlan(String day){return null;}
  List<AutomationRules.GrainPart> saveDiceGrainPlan(String day,List<AutomationRules.GrainPart> plan){return plan;}
 }''',
@@ -507,7 +436,7 @@ final class LocalTaskStore {
             files += [str(package / (name + '.java')) for name in (
                 'TaskWire', 'GlassSettings', 'AutomationRules', 'NativeTaskCatalog',
                 'NativeTaskRunner', 'ReservationTaskRunner', 'NativeTaskAutomation', 'DiceTaskRunner',
-                'DiceTaskCatalog', 'DiceMissionRunner', 'WelfareSignRunner', 'GameTaskCatalog', 'GameStartResult', 'GameTaskRunner',
+                'DiceTaskCatalog', 'DiceMissionRunner', 'WelfareSignRunner',  'GameStartResult',
                 'RedPacketAutomation', 'RedPacketRunner', 'RedPacketCatalog')]
             cumulative_source = package / 'CumulativeGoldRunner.java'
             if cumulative_source.exists():
@@ -521,10 +450,7 @@ final class LocalTaskStore {
                          'parallel-media-lock', 'parallel-video-coins', 'parallel-video-hour', 'video-off', 'video-once', 'video-cancel', 'refresh-after-unready', 'hourly-reward-slots', 'ambiguous-hourly-slots',
                          'stale-hourly-snapshot', 'meal-slots', 'account-stop', 'cross-day',
                          'switch-stop', 'task-switch-stop', 'busy-recheck',
-                         'initial-hour-boundary', 'initial-day-boundary', 'failed-query', 'game-audit', 'game-enabled', 'game-epoch',
-                         'game-reward', 'game-reward-denied', 'game-reward-unknown', 'game-unverified', 'game-entrance', 'game-stale-start',
-                         'game-audit-retry', 'game-query-retry', 'game-malformed-retry', 'game-query-timeout-retry',
-                         'game-busy-recover', 'game-host-recover', 'game-resumed-once'):
+                         'initial-hour-boundary', 'initial-day-boundary', 'failed-query', ):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [str(JDK / 'bin' / ('java' + EXE)), '-Dfile.encoding=UTF-8', '-cp', str(folder),

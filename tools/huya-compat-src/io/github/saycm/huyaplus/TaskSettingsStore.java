@@ -10,6 +10,20 @@ final class TaskSettingsStore {
 
     TaskSettingsStore(SharedPreferences pending) { this.pending = pending; }
 
+    synchronized boolean resetGamesForHiddenEntry(SharedPreferences remote) {
+        if (remote == null) return false;
+        try {
+            if (!Boolean.TRUE.equals(remote.getAll().get(GlassSettings.KEY_GAME_TASKS_HIDDEN_RESET))) {
+                if (!pending.edit()
+                        .putBoolean(GlassSettings.KEY_BACKGROUND_GAMES, false)
+                        .putBoolean(GlassSettings.KEY_DAILY_GAMES, false)
+                        .putString(GlassSettings.KEY_DAILY_GAMES_EPOCH, UUID.randomUUID().toString())
+                        .putBoolean(GlassSettings.KEY_GAME_TASKS_HIDDEN_RESET, true).commit()) return false;
+            }
+            return publish(remote);
+        } catch (RuntimeException failure) { return false; }
+    }
+
     synchronized boolean save(SharedPreferences remote, String key, Object value) {
         try {
             SharedPreferences.Editor update = pending.edit();

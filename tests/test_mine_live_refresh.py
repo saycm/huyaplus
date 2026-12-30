@@ -48,13 +48,18 @@ public class MineLiveProbe {
    new Class<?>[]{SharedPreferences.class},(proxy,method,values)->{
     if(method.getName().equals("getBoolean"))return hidden.contains(values[0]);
     if(method.getName().equals("registerOnSharedPreferenceChangeListener")){listeners.add((SharedPreferences.OnSharedPreferenceChangeListener)values[0]);return null;}
+    if(method.getName().equals("unregisterOnSharedPreferenceChangeListener")){listeners.remove(values[0]);return null;}
     throw new AssertionError(method.getName());
    });
   Field preferenceField=HuyaCompatEntry.class.getDeclaredField("prefs");preferenceField.setAccessible(true);preferenceField.set(module,prefs);
   var featureField=HuyaCompatEntry.class.getDeclaredField("mineHooks");featureField.setAccessible(true);
   Object installedHooks=featureField.get(module);
   Method install=installedHooks.getClass().getDeclaredMethod("hookMinePage",ClassLoader.class);install.setAccessible(true);
-  install.invoke(installedHooks,MineLiveProbe.class.getClassLoader());
+  Method register=HuyaCompatEntry.class.getDeclaredMethod("registerFeature",String.class,boolean.class,Runnable.class);
+  register.setAccessible(true);
+  Runnable installer=()->{try{install.invoke(installedHooks,MineLiveProbe.class.getClassLoader());}
+    catch(ReflectiveOperationException e){throw new RuntimeException(e);}};
+  register.invoke(module,"mine",true,installer);
   LinearLayout root=new LinearLayout(new Host());root.setAttached(true);
   MyRecordNew page=new MyRecordNew();page.data.sId="31";
   GlassSettings.MineEntry[] entries={GlassSettings.MineEntry.FOLLOWING,GlassSettings.MineEntry.HISTORY,
@@ -63,6 +68,13 @@ public class MineLiveProbe {
   for(GlassSettings.MineEntry entry:entries)page.data.vItems.add(new Entry("id-"+entry.name(),entry.title));
   XposedModule.call(page,"onViewCreated",new Class<?>[]{View.class,Bundle.class},root,null);View.drain();
   check(page.creator.rendered.vItems.size()==7,"Start with the native full grid");
+  if(args[0].equals("cleanup")){
+   check(!listeners.isEmpty()&&!root.observer.listeners.isEmpty(),"probe did not attach observers");
+   register.invoke(module,"mine",false,installer);View.drain();
+   check(listeners.isEmpty()&&root.observer.listeners.isEmpty(),"feature cleanup leaked Mine observers");
+   root.setAttached(false);root.setAttached(true);View.drain();
+   check(root.observer.listeners.isEmpty(),"disabled feature reattached an observer");return;
+  }
   if(args[0].equals("recreated")||args[0].equals("reattached")){
    root.setAttached(false);
    for(SharedPreferences.OnSharedPreferenceChangeListener listener:listeners)
@@ -144,7 +156,7 @@ class MineLiveRefreshTest(unittest.TestCase):
         result = subprocess.run([
             JDK / 'bin' / ('javac' + EXE), '-J-Duser.language=en', '-encoding', 'UTF-8',
             '-cp', cls.android, '-d', cls.classes, *files,
-            module / 'HuyaCompatEntry.java', module / 'GlassSettings.java',
+            module / 'HuyaCompatEntry.java', module / 'FeatureContext.java', module / 'FeatureRegistry.java', module / 'TaskFeatureInstaller.java', module / 'CoreFeatureInstaller.java', module / 'PageFeatureInstaller.java', module / 'ContentFeatureInstaller.java', module / 'GlassSettings.java',
         ], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
@@ -163,6 +175,9 @@ class MineLiveRefreshTest(unittest.TestCase):
 
     def test_old_page_refresh_cannot_replace_the_active_page(self):
         self.run_probe('stale-refresh')
+
+    def test_disabling_feature_releases_preferences_and_view_observers(self):
+        self.run_probe('cleanup')
 
     def run_probe(self, mode):
         result = subprocess.run([

@@ -37,7 +37,7 @@ final class WelfareSignRunner {
                     && result instanceof TaskWire.Struct
                     && ((TaskWire.Struct) result).number(1) == 2;
             host.log(success ? "成功" : "未确认",
-                    success ? "服务端确认任务中心签到成功" : "签到未获服务端确认，不重复提交");
+                    success ? "服务端确认每日签到成功" : "签到未获服务端确认，不重复提交");
             finished.run();
         });
     }

@@ -160,6 +160,7 @@ final class DisplayAdHooks {
     }
 
     void hookDisplayAds(ClassLoader classLoader) {
+        hookHomepageSignPopup(classLoader);
         try {
             Class<?> type = classLoader.loadClass(
                     "com.duowan.kiwi.adsplash.controller.AdRouter");
@@ -259,10 +260,36 @@ final class DisplayAdHooks {
                     "com.duowan.kiwi.livead.api.adplugin.event.IPresenterAdEvent$ShowNotLiveAdEvent");
             Method show = view.getDeclaredMethod("onShowStopLiveAdEvent", event);
             owner.trackedHook(show).setPriority(PRIORITY_HIGHEST).intercept(chain -> {
+                owner.applied("已阻止下播页自动播放广告");
                 owner.logInfo("blocked offline-room autoplay ad");
                 return null;
             });
         } catch (Throwable failure) {
+            owner.logFailure(failure);
+        }
+    }
+
+    private void hookHomepageSignPopup(ClassLoader loader) {
+        try {
+            Class<?> type = loader.loadClass("com.duowan.kiwi.base.homepage.coinsigntask.CoinSignTaskDialogHelper");
+            Method delay = type.getDeclaredMethod("needDelayInitOther", String.class);
+            Method show = type.getDeclaredMethod("tryShow", String.class, boolean.class);
+            Method recover = type.getDeclaredMethod("recoveryDelayActionIfNeed");
+            if (delay.getReturnType() != boolean.class || show.getReturnType() != void.class
+                    || recover.getReturnType() != void.class) {
+                throw new NoSuchMethodException("Homepage sign popup interfaces");
+            }
+            recover.setAccessible(true);
+            owner.trackedHook(delay).intercept(chain ->
+                    owner.isEnabled(GlassSettings.KEY_ADS) ? false : chain.proceed());
+            owner.trackedHook(show).intercept(chain -> {
+                if (!owner.isEnabled(GlassSettings.KEY_ADS)) return chain.proceed();
+                recover.invoke(chain.getThisObject());
+                owner.logInfo("blocked homepage sign promotion before queueing");
+                return null;
+            });
+            owner.logInfo("hooked homepage sign promotion");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             owner.logFailure(failure);
         }
     }
@@ -283,6 +310,7 @@ final class DisplayAdHooks {
                     if (visible.size() != original.size()) {
                         // Set the new model's list, preserving caller-owned input and normal banners.
                         items.set(chain.getThisObject(), visible);
+                        owner.applied("已过滤分类广告横幅");
                         owner.logInfo("filtered category banner ads count=" + (original.size() - visible.size()));
                     }
                     return result;
@@ -453,7 +481,7 @@ final class DisplayAdHooks {
 
     void hookStartupGuide(ClassLoader classLoader) {
         ReflectiveOperationException missing = null;
-        for (String name : new String[]{"ryxq.weg", "ryxq.uzb", "ryxq.q2c", "ryxq.n2c"}) {
+        for (String name : new String[]{"ryxq.weg", "ryxq.uzb", "ryxq.q2c", "ryxq.n2c", "ryxq.a0c"}) {
             try {
                 Class<?> type = classLoader.loadClass(name);
                 Method setVisibility = type.getDeclaredMethod("shouldShowGuideDialog", boolean.class);
@@ -487,14 +515,16 @@ final class DisplayAdHooks {
                 if (fragment == null) {
                     return result;
                 }
-                try {
-                    Method dismiss = fragment.getClass().getMethod(
-                            "dismissWhenError", String.class);
-                    dismiss.invoke(fragment, "module_skip_splash");
-                    Log.i(TAG, "skipped splash ad");
-                } catch (Throwable throwable) {
-                    Log.w(TAG, "splash dismiss failed", throwable);
-                }
+                HuyaCompatEntry.getMainHandler().post(() -> {
+                    try {
+                        Method dismiss = fragment.getClass().getMethod(
+                                "dismissWhenError", String.class);
+                        dismiss.invoke(fragment, "module_skip_splash");
+                        Log.i(TAG, "skipped splash ad");
+                    } catch (Throwable throwable) {
+                        Log.w(TAG, "splash dismiss failed", throwable);
+                    }
+                });
                 return result;
             });
             Log.i(TAG, "hooked " + AD_SPLASH_FRAGMENT_CLASS + ".onVisibleToUser/0");

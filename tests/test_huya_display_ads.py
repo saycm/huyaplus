@@ -19,6 +19,25 @@ DISPLAY_SOURCES.update({name: NAVIGATION_FIXTURES[name] for name in (
     "android/view/View.java",
 )})
 DISPLAY_SOURCES.update({
+    "com/duowan/kiwi/adsplash/view/AdSplashFragment.java": """
+package com.duowan.kiwi.adsplash.view;
+public class AdSplashFragment {
+ public int visible,dismissed;public boolean attaching;
+ public void onVisibleToUser(){visible++;}
+ public void dismissWhenError(String reason){dismissed++;if(attaching)throw new IllegalStateException("removed during attach traversal");}
+}
+""",
+    "com/duowan/kiwi/base/homepage/coinsigntask/CoinSignTaskDialogHelper.java": """
+package com.duowan.kiwi.base.homepage.coinsigntask;
+public final class CoinSignTaskDialogHelper {
+ public int queued,recovered;
+ public boolean delayed;
+ public boolean needDelayInitOther(String source){delayed=true;return true;}
+ public void tryShow(String url,boolean justPrepare){queued++;}
+ private void recoveryDelayActionIfNeed(){if(delayed){recovered++;delayed=false;}}
+ public void recordShowDate(){}
+}
+""",
     "com/duowan/HUYA/MHotRecTheme.java": """package com.duowan.HUYA;
 public class MHotRecTheme {
  public java.util.List<?> vItems;
@@ -685,7 +704,7 @@ public class DisplayAdsTest {
    prefs.set(entry,Proxy.newProxyInstance(loader,new Class<?>[]{SharedPreferences.class},
     (proxy,method,values)->settings.getOrDefault(values[0],(Boolean)values[1])));
   }
-  if(args[0].equals("immerse-insert")||args[0].equals("sign-popup")||args[0].equals("offline-room")){
+  if(args[0].equals("immerse-insert")||args[0].equals("sign-popup")||args[0].equals("homepage-sign-popup")||args[0].equals("offline-room")){
    Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");
    prefs.setAccessible(true);
    prefs.set(entry,Proxy.newProxyInstance(loader,new Class<?>[]{SharedPreferences.class},
@@ -738,6 +757,19 @@ public class DisplayAdsTest {
    call(view,"playLiveRecord",new Class<?>[]{});
    check(view.ads==(Boolean.parseBoolean(args[1])?0:1),"offline-room ad switch ignored");
    check(view.replays==1,"offline-room replay was blocked");
+   return;
+  }
+  if(args[0].equals("homepage-sign-popup")){
+   var helper=new com.duowan.kiwi.base.homepage.coinsigntask.CoinSignTaskDialogHelper();
+   boolean block=Boolean.parseBoolean(args[1]);
+   Object delay=call(helper,"needDelayInitOther",new Class<?>[]{String.class},"homepage");
+   check(Boolean.valueOf(!block).equals(delay),"promotion must not hold homepage initialization");
+   helper.delayed=true;
+   for(boolean prepare:new boolean[]{true,false,true})
+    call(helper,"tryShow",new Class<?>[]{String.class,boolean.class},
+      "https://hd.huya.com/h5/welfare_center/index.html?from=app_home_page",prepare);
+   check(helper.queued==(block?0:3),"homepage sign promotion bypassed the ad filter");
+   check(helper.recovered==(block?1:0),"blocked promotion must resume deferred homepage work once");
    return;
   }
   if(args[0].equals("sign-popup")){
@@ -983,6 +1015,14 @@ public class DisplayAdsTest {
     call(plugin,"enqueue",types,id,"{}",null);
    }
    check(plugin.queuedCards==4,"Reward entries and unknown native popups must retain their queue");
+  }else if(args[0].equals("splash-attach")){
+   var fragment=new com.duowan.kiwi.adsplash.view.AdSplashFragment();
+   android.os.Handler.callbacks.clear();fragment.attaching=true;
+   call(fragment,"onVisibleToUser",new Class<?>[]{});
+   check(fragment.visible==1&&fragment.dismissed==0,"splash removed a child while Android was attaching the view tree");
+   fragment.attaching=false;
+   for(Runnable next;(next=android.os.Handler.callbacks.poll())!=null;)next.run();
+   check(fragment.dismissed==1,"deferred splash cleanup was lost or repeated");
   }else if(args[0].equals("splash")){
    AdRouter router=new AdRouter();
    for(boolean hot:new boolean[]{false,true})
@@ -1174,6 +1214,9 @@ class HuyaDisplayAdsTest(unittest.TestCase):
             sources.append(str(path))
         sources.append(str(ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/HuyaCompatEntry.java"))
         sources.append(str(ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/GlassSettings.java"))
+        for name in ("FeatureContext", "FeatureRegistry", "CoreFeatureInstaller",
+                     "PageFeatureInstaller", "ContentFeatureInstaller", "TaskFeatureInstaller"):
+            sources.append(str(ROOT / ("tools/huya-compat-src/io/github/saycm/huyaplus/" + name + ".java")))
         cls.classpath = os.pathsep.join([
             str(cls.root / "classes"), str(SDK / "platforms/android-36/android.jar")
         ])
@@ -1320,6 +1363,9 @@ assert.deepEqual(shown, ['sign-in', layer, regularLayer]);
     def test_cold_and_hot_splash_use_the_no_display_route(self):
         self.run_case("splash")
 
+    def test_splash_cleanup_waits_for_view_attachment_to_complete(self):
+        self.run_case("splash-attach")
+
     def test_automatic_promotion_stops_before_queuing_a_dialog(self):
         self.run_case("promotion")
 
@@ -1410,6 +1456,11 @@ assert.deepEqual(shown, ['sign-in', layer, regularLayer]);
         for enabled in ("true", "false"):
             with self.subTest(enabled=enabled):
                 self.run_case("sign-popup", enabled)
+
+    def test_homepage_sign_promotion_never_queues_or_blocks_home_initialization(self):
+        for enabled in ("true", "false"):
+            with self.subTest(enabled=enabled):
+                self.run_case("homepage-sign-popup", enabled)
 
     def test_offline_room_ad_is_blocked_before_playback_and_replay_stays_available(self):
         for enabled in ("true", "false"):

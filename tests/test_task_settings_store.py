@@ -81,14 +81,69 @@ public class TaskSettingsStoreTest {
 }'''
 
 
+UPGRADE_HARNESS = HARNESS.split(' public static void main(String[] args){', 1)[0] + '''
+ public static void main(String[] args)throws Exception{
+  java.lang.reflect.Method reset=null;
+  try { reset=TaskSettingsStore.class.getDeclaredMethod("resetGamesForHiddenEntry",SharedPreferences.class); }
+  catch(NoSuchMethodException missing){}
+  check(reset!=null,"one-time game settings reset is missing");
+  String marker="game_tasks_hidden_reset_v1";
+  for(String mode:Arrays.asList("success","remote-failure","restart","local-failure")){
+   Prefs pending=new Prefs(),remote=new Prefs();
+   TaskSettingsStore store=new TaskSettingsStore(pending);
+   for(String key:Arrays.asList(GlassSettings.KEY_BACKGROUND_GAMES,GlassSettings.KEY_DAILY_GAMES)){
+    remote.cache.put(key,true);remote.persisted.put(key,true);
+    pending.cache.put(key,true);pending.persisted.put(key,true);
+   }
+   remote.cache.put(GlassSettings.KEY_VIDEO_COINS,true);remote.persisted.put(GlassSettings.KEY_VIDEO_COINS,true);
+   pending.cache.put(GlassSettings.KEY_TASK_INTERVAL,"45");pending.persisted.put(GlassSettings.KEY_TASK_INTERVAL,"45");
+   if(mode.equals("remote-failure")||mode.equals("restart")){
+    remote.fail=true;
+    check(Boolean.FALSE.equals(reset.invoke(store,remote)),"remote failure reported reset completion");
+    check(Boolean.FALSE.equals(pending.persisted.get(GlassSettings.KEY_DAILY_GAMES)),"reset was not journaled before remote write");
+    if(mode.equals("restart")){
+     pending.cache.clear();pending.cache.putAll(pending.persisted);
+     remote.cache.clear();remote.cache.putAll(remote.persisted);store=new TaskSettingsStore(pending);
+    }
+    remote.fail=false;
+   }else if(mode.equals("local-failure")){
+    pending.fail=true;
+    check(Boolean.FALSE.equals(reset.invoke(store,remote))&&remote.commits==0,"reset wrote remotely before durable local journal");
+    pending.fail=false;
+   }
+   check(Boolean.TRUE.equals(reset.invoke(store,remote)),"reset did not complete or retry");
+   check(Boolean.TRUE.equals(remote.persisted.get(marker)),"migration marker not committed");
+   check(Boolean.FALSE.equals(remote.persisted.get(GlassSettings.KEY_BACKGROUND_GAMES))
+    &&Boolean.FALSE.equals(remote.persisted.get(GlassSettings.KEY_DAILY_GAMES)),"old game switches remained enabled");
+   check(Boolean.TRUE.equals(remote.persisted.get(GlassSettings.KEY_VIDEO_COINS))
+    &&"45".equals(remote.persisted.get(GlassSettings.KEY_TASK_INTERVAL)),"reset modified unrelated settings");
+   check(pending.persisted.isEmpty(),"confirmed migration remains pending");
+   check(store.save(remote,GlassSettings.KEY_DAILY_GAMES,true)
+    &&store.save(remote,GlassSettings.KEY_BACKGROUND_GAMES,true),"manual re-enable failed");
+   Object epoch=remote.persisted.get(GlassSettings.KEY_DAILY_GAMES_EPOCH);int commits=remote.commits;
+   check(Boolean.TRUE.equals(reset.invoke(new TaskSettingsStore(pending),remote)),"completed migration failed");
+   check(remote.commits==commits&&Boolean.TRUE.equals(remote.persisted.get(GlassSettings.KEY_DAILY_GAMES))
+    &&Boolean.TRUE.equals(remote.persisted.get(GlassSettings.KEY_BACKGROUND_GAMES))
+    &&epoch.equals(remote.persisted.get(GlassSettings.KEY_DAILY_GAMES_EPOCH)),"migration repeated after manual re-enable");
+  }
+ }
+}'''
+
+
 class TaskSettingsStoreTests(unittest.TestCase):
+    def test_game_settings_upgrade_runs_once_and_retries_failed_sync(self):
+        self._run_harness(UPGRADE_HARNESS)
+
     def test_failed_remote_writes_remain_durable_and_retry_after_reconnection(self):
+        self._run_harness(HARNESS)
+
+    def _run_harness(self, harness):
         with tempfile.TemporaryDirectory(prefix="huya-task-settings-") as directory:
             folder = Path(directory)
             files = []
             for name, text in {
                 "android/content/SharedPreferences.java": PREFERENCES,
-                "io/github/saycm/huyaplus/TaskSettingsStoreTest.java": HARNESS,
+                "io/github/saycm/huyaplus/TaskSettingsStoreTest.java": harness,
             }.items():
                 destination = folder / name
                 destination.parent.mkdir(parents=True, exist_ok=True)

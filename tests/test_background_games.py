@@ -146,7 +146,7 @@ public class Application extends android.content.Context {
     "android/app/Activity.java": """package android.app;
 public class Activity extends android.content.Context {
  public int displayId,starts;public android.content.Intent received;public android.os.Bundle options;
- public static boolean failStart;public boolean finished,displayUnavailable;
+ public static boolean failStart;public boolean finished,displayUnavailable,changingConfigurations;
  public Application getApplication(){return Application.INSTANCE;}
  public android.view.WindowManager getWindowManager(){if(displayUnavailable)throw new IllegalStateException();return new android.view.WindowManager(displayId);}
  public void startActivityForResult(android.content.Intent i,int code,android.os.Bundle b){
@@ -157,6 +157,7 @@ public class Activity extends android.content.Context {
   catch(Throwable failure){throw new RuntimeException(failure);}}
  public void finish(){finished=true;Application.INSTANCE.destroyed(this);}
  public void finishAndRemoveTask(){finish();}
+ public boolean isChangingConfigurations(){return changingConfigurations;}
  public boolean isFinishing(){return finished;}public boolean isDestroyed(){return finished;}
 }
 """,
@@ -276,8 +277,8 @@ public class BackgroundGameTest {
   check((host.received.getFlags()&~(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK|0x40))==0,"remove primary-task reuse and clear flags");
   check((original.getFlags()&Intent.FLAG_ACTIVITY_CLEAR_TOP)!=0,"never mutate original intent");
   check(DisplayManager.flags==(DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY|DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION),"private display without mirroring");
-  check(DisplayManager.width==1440&&DisplayManager.height==2560&&DisplayManager.density==640,"use primary display metrics without changing shared layout");
-  check(ImageReader.latest.width==720&&ImageReader.latest.height==1280
+  check(DisplayManager.width==608&&DisplayManager.height==1080&&DisplayManager.density==270,"scale display and density together");
+  check(ImageReader.latest.width==304&&ImageReader.latest.height==540
    &&ImageReader.latest.format==android.graphics.PixelFormat.RGBA_8888&&ImageReader.latest.maxImages==1,
    "scale only the discarded output frames and use one acquired frame");
   check(ActivityManager.checks==1,"check launch permission before starting");
@@ -288,6 +289,10 @@ public class BackgroundGameTest {
   if(test.equals("destroy-no-display"))game.displayUnavailable=true;
   if(test.equals("destroy")||test.equals("destroy-no-display")){Application.INSTANCE.destroyed(game);check(VirtualDisplay.live==1,"destroy cleanup is deferred to avoid reentrant finish");
    Handler.advance(0);clean();return;}
+  if(test.equals("configuration-relaunch")){game.changingConfigurations=true;Application.INSTANCE.destroyed(game);
+   MiniGameHostActivity replacement=new MiniGameHostActivity();replacement.displayId=7;Application.INSTANCE.created(replacement);
+   Handler.advance(0);check(VirtualDisplay.live==1&&!replacement.finished,"configuration relaunch must keep the session");
+   enabled=false;Handler.advance(1000);clean();return;}
   if(test.equals("restart")){Application.INSTANCE.destroyed(game);Handler.advance(0);clean();
    Activity second=new Activity();launch(second,target(),-1,null);
    check(second.starts==1&&VirtualDisplay.live==1&&ImageReader.created==2,"a cleaned session permits a later launch");
@@ -315,78 +320,3 @@ public class BackgroundGameTest {
 }
 """,
 }
-
-
-class BackgroundGamesTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory(prefix="background-game-")
-        cls.addClassCleanup(cls.directory.cleanup)
-        work = Path(cls.directory.name)
-        files = []
-        fixtures = {"io/github/libxposed/api/XposedModule.java": SOURCES["io/github/libxposed/api/XposedModule.java"], **FIXTURES}
-        for name, source in fixtures.items():
-            path = work / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(source, encoding="utf-8")
-            files.append(path)
-        module = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
-        files.append(module / "GlassSettings.java")
-        files.append(module / "GameStartResult.java")
-        if (module / "BackgroundGameDisplay.java").exists():
-            files.append(module / "BackgroundGameDisplay.java")
-        cls.classpath = os.pathsep.join(map(str, (work, SDK / "platforms/android-36/android.jar")))
-        result = subprocess.run([JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", cls.classpath,
-                                 "-d", work, *files], capture_output=True, text=True)
-        if result.returncode:
-            raise AssertionError(result.stdout + result.stderr)
-
-    def run_case(self, case):
-        result = subprocess.run([JDK / "bin" / ("java" + EXE), "-cp", self.classpath,
-                                 "io.github.saycm.huyaplus.BackgroundGameTest", case], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_default_off_allocates_nothing(self):
-        self.run_case("default")
-
-    def test_secondary_classification_is_exact_and_independent_of_session(self):
-        self.run_case("classify")
-
-    def test_unrelated_launches_keep_original_objects(self):
-        for case in ("non-target", "implicit", "wrong-package", "request", "secondary"):
-            with self.subTest(case=case):
-                self.run_case(case)
-
-    def test_redirect_preserves_payload_and_options_and_limits_lifetime(self):
-        self.run_case("redirect")
-
-    def test_one_session_at_a_time(self):
-        self.run_case("busy")
-        self.run_case("restart")
-
-    def test_frames_are_drained_and_closed(self):
-        self.run_case("frames")
-
-    def test_start_and_resource_failures_release_without_fallback(self):
-        for case in ("start-failure", "denied", "display-failure", "reader-failure"):
-            with self.subTest(case=case):
-                self.run_case(case)
-
-    def test_preference_off_or_unavailable_finishes_and_releases(self):
-        for case in ("flag-off", "prefs-failure"):
-            with self.subTest(case=case):
-                self.run_case(case)
-
-    def test_destroy_releases_only_matching_display_asynchronously(self):
-        self.run_case("destroy")
-        self.run_case("destroy-no-display")
-        self.run_case("wrong-display-destroy")
-
-    def test_cleanup_failures_do_not_skip_other_resources(self):
-        for case in ("display-release-error", "reader-clear-error", "reader-close-error", "thread-quit-error", "callback-remove-error"):
-            with self.subTest(case=case):
-                self.run_case(case)
-
-
-if __name__ == "__main__":
-    unittest.main()

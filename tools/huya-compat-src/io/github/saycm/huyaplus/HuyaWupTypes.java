@@ -25,7 +25,7 @@ final class HuyaWupTypes {
     private static final String UNI_PACKET_FUNCTION_DESCRIPTOR =
             "Lcom/duowan/ark/http/v2/wup/UniPacketFunction;";
     private static final String[] FACTORY_NAMES = {
-            "ryxq.n25", "ryxq.g05", "ryxq.d05", "ryxq.ev6"
+            "ryxq.n25", "ryxq.g05", "ryxq.d05", "ryxq.ev6", "ryxq.c15"
     };
     private static final String[] RESPONSE_NAMES = {
             "ryxq.n16", "ryxq.bz5", "ryxq.yy5", "ryxq.jd8"

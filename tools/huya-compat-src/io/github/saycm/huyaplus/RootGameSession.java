@@ -11,6 +11,9 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.RemoteException;
 
+import java.util.concurrent.TimeUnit;
+import java.io.IOException;
+
 /** A bound module service owns root; the Huya process only controls its own game session. */
 final class RootGameSession {
     interface Listener {
@@ -87,8 +90,27 @@ final class RootGameSession {
             bound = context.bindService(new Intent().setComponent(new ComponentName(
                     "io.github.saycm.huyaplus", "io.github.saycm.huyaplus.TrustedGameService")),
                     connection, Context.BIND_AUTO_CREATE);
+            if (!bound) {
+                bootstrapService();
+                bound = context.bindService(new Intent().setComponent(new ComponentName(
+                        "io.github.saycm.huyaplus", "io.github.saycm.huyaplus.TrustedGameService")),
+                        connection, Context.BIND_AUTO_CREATE);
+            }
             if (!bound) fail(GameStartResult.SERVICE_UNAVAILABLE);
         } catch (RuntimeException failure) { fail(GameStartResult.SERVICE_UNAVAILABLE); }
+    }
+
+    private void bootstrapService() {
+        java.lang.Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c",
+                    "am start-foreground-service --user 0 -n io.github.saycm.huyaplus/.TrustedGameService")
+                    .redirectErrorStream(true).start();
+            if (!process.waitFor(3, TimeUnit.SECONDS)) process.destroyForcibly();
+        } catch (IOException | InterruptedException | SecurityException ignored) {
+            if (process != null && process.isAlive()) process.destroyForcibly();
+            if (ignored instanceof InterruptedException) Thread.currentThread().interrupt();
+        }
     }
 
     void go() {

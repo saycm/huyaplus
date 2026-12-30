@@ -42,7 +42,63 @@ public class PopupStrategyConditionHelper {
 package com.duowan.kiwi.platformvip.impl;
 public class PlatformVIPModule {
  public boolean isActive(){return false;}
+ public boolean isActive(int scene){return false;}
  public boolean isActiveInLiveRoom(){return false;}
+ public boolean isEnabled(){return false;}
+ public boolean isLiveRoomSupportVIP(){return false;}
+ public boolean isExperimentEnabled(){return false;}
+ public boolean isReplayAuthRequired(){return true;}
+}
+""",
+    "com/duowan/kiwi/platformvip/api/PlatformVIPState.java": """
+package com.duowan.kiwi.platformvip.api;
+public class PlatformVIPState {
+ public int badgeType;
+ public boolean isActive(){return false;}
+ public boolean isActiveInLiveRoom(){return false;}
+ public boolean isLiveRoomSupportVIP(){return false;}
+ public boolean isPidWhite(){return false;}
+ public boolean getNeedAuthForReplay(){return true;}
+ public long getExpireTimestamp(){return 0L;}
+}
+""",
+    "com/duowan/kiwi/platformvip/impl/PlatformVIPComponent.java": """
+package com.duowan.kiwi.platformvip.impl;
+public class PlatformVIPComponent {
+ private boolean isVIPExperimentEnabled(){return false;}
+}
+""",
+    "com/duowan/kiwi/my/myrecorditem/UserInfoItemNative.java": """
+package com.duowan.kiwi.my.myrecorditem;
+import com.duowan.kiwi.platformvip.api.PlatformVIPState;
+public class UserInfoItemNative {
+ public boolean loggedIn=true;
+ public int queries,clicks;
+ private int mapVipType(PlatformVIPState state){
+  queries++;return !loggedIn||state==null?-1:state.badgeType;
+ }
+ public int mapVipType(String other){return 0;}
+ public void clickVip(){clicks++;}
+}
+""",
+    "com/duowan/kiwi/my/myrecorditem/UserInfoItem.java": """
+package com.duowan.kiwi.my.myrecorditem;
+import com.duowan.kiwi.platformvip.api.PlatformVIPState;
+public class UserInfoItem {
+ public boolean loggedIn=true;
+ public int queries,clicks;
+ private int mapVipType(PlatformVIPState state){
+  queries++;return !loggedIn||state==null?-1:state.badgeType;
+ }
+ public int mapVipType(String other){return 0;}
+ public void clickVip(){clicks++;}
+}
+""",
+    "com/duowan/kiwi/my/mypage/MyPageHeaderCardView.java": """
+package com.duowan.kiwi.my.mypage;
+public class MyPageHeaderCardView {
+ public int identity,calls;
+ public void setIdentity(int value){identity=value;calls++;}
 }
 """,
     "com/duowan/kiwi/live/model/MultiBitrateInfo.java": """
@@ -86,6 +142,12 @@ import io.github.libxposed.api.XposedModule;
 import io.github.saycm.huyaplus.GlassSettings;
 import io.github.saycm.huyaplus.HuyaCompatEntry;
 public class VipPlaybackTest {
+ public static class WrongComponent {
+  public String isVIPExperimentEnabled(){return "unchanged";}
+ }
+ public static class WrongBadge {
+  private String mapVipType(com.duowan.kiwi.platformvip.api.PlatformVIPState state){return "unchanged";}
+ }
  static void check(boolean value,String message){
   if(!value)throw new AssertionError(message);
  }
@@ -94,6 +156,28 @@ public class VipPlaybackTest {
  }
  public static void main(String[] args)throws Throwable {
   ClassLoader loader=VipPlaybackTest.class.getClassLoader();
+  if(args[0].equals("badge-missing")||args[0].equals("badge-wrong-type")){
+   loader=new ClassLoader(loader){
+    public Class<?> loadClass(String name)throws ClassNotFoundException {
+     if(name.equals("com.duowan.kiwi.my.myrecorditem.UserInfoItemNative")){
+      if(args[0].equals("badge-missing"))throw new ClassNotFoundException(name);
+      return WrongBadge.class;
+     }
+     return super.loadClass(name);
+    }
+   };
+  }
+  if(args[0].equals("platform-missing")||args[0].equals("platform-wrong-type")){
+   loader=new ClassLoader(loader){
+    public Class<?> loadClass(String name)throws ClassNotFoundException {
+     if(name.equals("com.duowan.kiwi.platformvip.impl.PlatformVIPComponent")){
+      if(args[0].equals("platform-missing"))throw new ClassNotFoundException(name);
+      return WrongComponent.class;
+     }
+     return super.loadClass(name);
+    }
+   };
+  }
   if(args[0].equals("missing-4k")){
    loader=new ClassLoader(loader){
     public Class<?> loadClass(String name)throws ClassNotFoundException {
@@ -114,11 +198,78 @@ public class VipPlaybackTest {
    Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");
    prefs.setAccessible(true);
    prefs.set(entry,Proxy.newProxyInstance(loader,new Class<?>[]{SharedPreferences.class},
-    (proxy,method,values)->GlassSettings.KEY_VIP_4K.equals(values[0])&&vip4k!=null
-     ?vip4k:values[1]));
+    (proxy,method,values)->
+     "vip_local_state".equals(values[0])?
+      (args[0].startsWith("platform-")||args[0].startsWith("badge-")||args[0].startsWith("header-"))
+       &&!args[0].equals("platform-disabled")&&!args[0].equals("badge-disabled"):
+     GlassSettings.KEY_VIP_4K.equals(values[0])&&vip4k!=null?vip4k:values[1]));
   }
   init.setAccessible(true);init.invoke(entry,loader);
-  if(args[0].equals("vip-ads")||args[0].equals("missing-4k")){
+  if(args[0].equals("header-13622")){
+   var header=new com.duowan.kiwi.my.mypage.MyPageHeaderCardView();
+   for(int value:new int[]{0,1,2,3,4,5,6,7}){
+    call(header,"setIdentity",new Class<?>[]{int.class},value);
+    check(header.identity==(value==2?5:value),
+     "Only the logged-in non-member header identity should use the local VIP visual");
+   }
+   check(header.calls==8,"Run the original header renderer once for every update");
+  }else if(args[0].startsWith("badge-")){
+   boolean enabled=args[0].equals("badge-enabled");
+   Class<?> stateType=com.duowan.kiwi.platformvip.api.PlatformVIPState.class;
+   for(Object item:new Object[]{new com.duowan.kiwi.my.myrecorditem.UserInfoItemNative(),
+     new com.duowan.kiwi.my.myrecorditem.UserInfoItem()}){
+    com.duowan.kiwi.platformvip.api.PlatformVIPState state=
+     new com.duowan.kiwi.platformvip.api.PlatformVIPState();
+    for(int original:new int[]{0,1,-1}){
+     state.badgeType=original;
+     Object result=call(item,"mapVipType",new Class<?>[]{stateType},state);
+     check(Integer.valueOf(enabled&&original==0?1:original).equals(result),
+      "Mine badge must use the opened icon only for a known inactive state with opt-in");
+     check(state.badgeType==original,"Do not change the shared account state");
+    }
+    check(Integer.valueOf(-1).equals(call(item,"mapVipType",new Class<?>[]{stateType},new Object[]{null})),
+     "Missing state must keep the badge hidden");
+    item.getClass().getField("loggedIn").set(item,false);
+    check(Integer.valueOf(-1).equals(call(item,"mapVipType",new Class<?>[]{stateType},state)),
+     "Logged-out presentation must remain hidden");
+    check(item.getClass().getField("queries").getInt(item)==5,
+     "Run the host's original validation exactly once");
+    check(Integer.valueOf(0).equals(call(item,"mapVipType",new Class<?>[]{String.class},"other")),
+     "Do not intercept unrelated badge overloads");
+    call(item,"clickVip",new Class<?>[0]);
+    check(item.getClass().getField("clicks").getInt(item)==1,
+     "Keep the original VIP entry action");
+   }
+  }else if(args[0].startsWith("platform-")){
+   boolean enabled=args[0].equals("platform-enabled");
+   Object module=new PlatformVIPModule();
+   Object state=new com.duowan.kiwi.platformvip.api.PlatformVIPState();
+   for(Object target:new Object[]{module,state}){
+    for(String name:new String[]{"isActive","isActiveInLiveRoom","isLiveRoomSupportVIP"})
+     check(Boolean.valueOf(enabled).equals(call(target,name,new Class<?>[0])),
+      "Platform VIP local state must follow the switch after complete signature validation: "+name);
+   }
+   for(String name:new String[]{"isEnabled","isExperimentEnabled"})
+    check(Boolean.valueOf(enabled).equals(call(module,name,new Class<?>[0])),
+     "VIP module switches must follow explicit opt-in");
+   check(Boolean.valueOf(!enabled).equals(call(module,"isReplayAuthRequired",new Class<?>[0])),
+    "Replay query must follow the local switch");
+   check(Boolean.valueOf(!enabled).equals(call(state,"getNeedAuthForReplay",new Class<?>[0])),
+    "Replay state must follow the local switch");
+   check(Boolean.valueOf(enabled).equals(call(state,"isPidWhite",new Class<?>[0])),
+    "PID query must follow the local switch");
+   check(Long.valueOf(enabled?4102444800000L:0L).equals(call(state,"getExpireTimestamp",new Class<?>[0])),
+    "Local expiration must use the verified long return type");
+   if(enabled){
+    Object component=new com.duowan.kiwi.platformvip.impl.PlatformVIPComponent();
+    check(Boolean.TRUE.equals(call(component,"isVIPExperimentEnabled",new Class<?>[0])),
+     "Private experiment query must be supported");
+   }
+   check(Boolean.FALSE.equals(call(module,"isActive",new Class<?>[]{int.class},1)),
+    "Do not intercept unverified overloads");
+   check(Boolean.FALSE.equals(call(new Vip4KPlayHelper(),"isPlatformVipActive",new Class<?>[0])),
+    "Platform state must not enable the separate 4K hook");
+  }else if(args[0].equals("vip-ads")||args[0].equals("missing-4k")){
    PopupStrategyConditionHelper helper=new PopupStrategyConditionHelper();
    PopupItem item=new PopupItem();item.summary.iIsNoShowForPlatformVip=1;
    check(Boolean.FALSE.equals(call(helper,"checkPlatformVipFilter",
@@ -196,6 +347,9 @@ class HuyaVipPlaybackTest(unittest.TestCase):
         sources.append(str(
             ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus/GlassSettings.java"
         ))
+        for name in ("FeatureContext", "FeatureRegistry", "CoreFeatureInstaller",
+                     "PageFeatureInstaller", "ContentFeatureInstaller", "TaskFeatureInstaller"):
+            sources.append(str(ROOT / ("tools/huya-compat-src/io/github/saycm/huyaplus/" + name + ".java")))
         cls.classpath = os.pathsep.join([
             str(cls.root / "classes"), str(SDK / "platforms/android-36/android.jar")
         ])
@@ -219,6 +373,7 @@ class HuyaVipPlaybackTest(unittest.TestCase):
 
     def test_vip_exempt_ad_is_filtered_for_a_non_member(self):
         self.run_case("vip-ads")
+
 
     def test_ordinary_popup_and_null_validation_retain_original_behavior(self):
         self.run_case("ordinary-popups")

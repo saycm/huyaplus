@@ -39,14 +39,11 @@ final class NativeTaskAutomation {
     private final Set<String> diceListsRead = new HashSet<>();
     private final Set<String> coinListsRead = new HashSet<>();
     private final Set<String> pendingGrainChecks = new HashSet<>();
-    private final Set<String> gameRuns = new HashSet<>();
     private WeakReference<Activity> mainActivity = new WeakReference<>(null);
-    private GameTaskRunner gameRunner;
     private VideoCoinAutomation videoRunner;
     private CumulativeGoldRunner cumulativeRunner;
     private final Set<String> cumulativeCompleted = new HashSet<>();
     private final Set<String> videoRuns = new HashSet<>();
-    private int gameGeneration;
     private Object context;
     private static final String DICE = "dice", COINS = "coins", RED_PACKETS = "red-packets", MEDIA = "media", CUMULATIVE = "cumulative";
     private final Set<String> runningTrees = new HashSet<>();
@@ -74,7 +71,6 @@ final class NativeTaskAutomation {
         if (current instanceof Activity) {
             Activity activity = (Activity) current;
             if (!activity.isFinishing() && !activity.isDestroyed()
-                    && !BackgroundGameDisplay.isSecondaryGameActivity(activity)
                     && !VideoCoinAutomation.isSecondaryVideo(activity)
                     && !FreeGiftBackgroundTask.isSecondaryTask(activity)) {
                 mainActivity = new WeakReference<>(activity);
@@ -85,8 +81,6 @@ final class NativeTaskAutomation {
     void invalidateTaskLists() {
         diceListsRead.clear();
         coinListsRead.clear();
-        ++gameGeneration;
-        if (gameRunner != null) gameRunner.cancel();
         if (videoRunner != null) videoRunner.cancel();
         if (cumulativeRunner != null) cumulativeRunner.cancel();
         if (freeGiftTask != null) freeGiftTask.cancel();
@@ -125,8 +119,7 @@ final class NativeTaskAutomation {
         startTree(RED_PACKETS, done -> RedPacketAutomation.run(account, date, interval, client, prefs, store,
                 () -> date.equals(currentDate()), done), complete);
         startTree(MEDIA, done -> runFreeGift(account, date,
-                () -> runGames(account, date, interval,
-                        () -> runVideoCoins(account, date, done))), complete);
+                () -> runVideoCoins(account, date, done)), complete);
     }
 
     private void runFreeGift(long account, String date, Runnable finished) {
@@ -206,7 +199,7 @@ final class NativeTaskAutomation {
                     catch (RuntimeException failure) { return false; }
                 }
                 @Override public void log(String state, String detail) {
-                    NativeTaskAutomation.this.log("任务中心签到", "", state, detail);
+                    NativeTaskAutomation.this.log("每日签到", "", state, detail);
                 }
                 @Override public void send(TaskWire.Struct request, NativeTaskRunner.Reply reply) {
                     client.send(account, "wupui", "executeUserSign", request,
@@ -218,8 +211,8 @@ final class NativeTaskAutomation {
     }
 
     String startVideoTest() {
-        if (runningTrees.contains(MEDIA) || gameRunner != null || videoRunner != null)
-            return "后台视频或小游戏正在运行，请结束后再测试";
+        if (runningTrees.contains(MEDIA) || videoRunner != null)
+            return "后台媒体任务正在运行，请结束后再测试";
         try {
             long account = client.loggedInUid();
             if (!(context instanceof Context) || prefs == null || account <= 0)
@@ -252,114 +245,6 @@ final class NativeTaskAutomation {
             log("视频金币后台自动领取", "全部宝箱", "未执行", "后台计时配置或入口不可用，未继续操作");
             finished.run();
         }
-    }
-
-    private void runGames(long account, String date, long interval, Runnable finished) {
-        String epoch;
-        final String slot;
-        try {
-            if (!date.equals(currentDate()) || client.loggedInUid() != account) { finished.run(); return; }
-            epoch = prefs.getString(GlassSettings.KEY_DAILY_GAMES_EPOCH, "");
-            slot = account + "/" + date + (prefs.getBoolean(GlassSettings.KEY_DAILY_GAMES, false)
-                    ? "/enabled/" + epoch : "/audit");
-            if (gameRuns.contains(slot)) { finished.run(); return; }
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            log("小游戏任务", "", "停止", "游戏配置不可用，未启动或领取");
-            finished.run();
-            return;
-        }
-        int generation = ++gameGeneration;
-        class Games implements GameTaskRunner.Host {
-            final Object owner = new Object();
-            final BackgroundGameDisplay display = BackgroundGameDisplay.current();
-            GameTaskCatalog.Snapshot snapshot;
-            GameTaskRunner runner;
-            boolean attemptedStart, resumed;
-
-            @Override public boolean active(long uid, String day) {
-                try {
-                    return generation == gameGeneration && day.equals(currentDate())
-                            && epoch.equals(prefs.getString(GlassSettings.KEY_DAILY_GAMES_EPOCH, ""))
-                            && client.loggedInUid() == uid;
-                } catch (ReflectiveOperationException | RuntimeException failure) { return false; }
-            }
-            @Override public boolean enabled() { return prefs.getBoolean(GlassSettings.KEY_DAILY_GAMES, false); }
-            private String action(GameTaskCatalog.Task task) {
-                if (!task.isTrial() || !task.blocked.isEmpty() || task.gameId.isEmpty()) return "";
-                if (task.gameId.equals(NativeGameRoute.gameKey(task.action))) return task.action;
-                if (snapshot != null) for (GameTaskCatalog.Entrance entrance : snapshot.entrances) {
-                    if (task.gameId.equals(entrance.id) && entrance.blocked.isEmpty()
-                            && task.gameId.equals(NativeGameRoute.gameKey(entrance.action))) return entrance.action;
-                }
-                return "";
-            }
-            @Override public boolean playable(GameTaskCatalog.Task task) { return !action(task).isEmpty(); }
-            @Override public boolean rewardAllowed(GameTaskCatalog.Task task) {
-                return task.isCumulative() ? task.claimable() : playable(task);
-            }
-            @Override public boolean hasClaim(String key) {
-                try { return store.hasClaim(key); }
-                catch (RuntimeException failure) { log("去重", "失败", "记录不可用，未启动游戏"); return true; }
-            }
-            @Override public boolean claim(String key) {
-                try { return store.claim(key); }
-                catch (RuntimeException failure) { log("去重", "失败", "记录不可用，停止游戏任务"); return false; }
-            }
-            @Override public void readSnapshot(NativeTaskRunner.Reply reply) {
-                client.send(account, "wupui", "getMiniGameTaskList", new TaskWire.Struct()
-                        .field(1, 1).field(2, new java.util.LinkedHashMap<>()),
-                        (body, code) -> handler.post(() -> reply.complete(body, code)));
-            }
-            @Override public void claimReward(GameTaskCatalog.Task task, NativeTaskRunner.ActionReply reply) {
-                client.send(account, "wupui", "receiveRewardTaskPrize", task.request(1),
-                        (body, code) -> handler.post(() -> {
-                            boolean success = code == 0 && body.number(0) == 1 && body.number(3) == 0;
-                            reply.complete(success, success ? "服务端接收领奖，等待重新查询确认"
-                                    : "领奖返回异常或认证校验，未确认到账");
-                        }));
-            }
-            @Override public void play(GameTaskCatalog.Task task, java.util.function.BooleanSupplier allowed,
-                                       java.util.function.Consumer<GameStartResult> reply) {
-                attemptedStart = true;
-                Activity activity = mainActivity.get();
-                String route = action(task);
-                if (display == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
-                    reply.accept(GameStartResult.HOST_UNAVAILABLE); return;
-                }
-                if (route.isEmpty()) { reply.accept(GameStartResult.ROUTE_INVALID); return; }
-                if (!allowed.getAsBoolean()) { reply.accept(GameStartResult.CANCELLED); return; }
-                log("后台声音", "设置", BackgroundGameAudio.muteEnabled()
-                        ? "小游戏静音开启，仅处理本次后台窗口" : "小游戏静音关闭，保持原有声音");
-                try {
-                    display.play(activity, NativeGameRoute.intent(activity, route), owner, allowed,
-                            result -> handler.post(() -> {
-                                if (result == GameStartResult.READY) resumed = true;
-                                reply.accept(result);
-                            }));
-                } catch (IllegalArgumentException failure) { reply.accept(GameStartResult.ROUTE_INVALID); }
-            }
-            @Override public void stopOwned(Runnable released) {
-                if (display == null) handler.post(released);
-                else display.stop(owner, () -> handler.post(released));
-            }
-            @Override public void later(long millis, Runnable run) { handler.postDelayed(run, millis); }
-            @Override public void publish(GameTaskCatalog.Snapshot tasks) {
-                snapshot = tasks;
-                store.replaceGameTasks(account + "/" + date, tasks);
-                gameRuns.add(slot);
-            }
-            @Override public void log(String title, String state, String detail) {
-                NativeTaskAutomation.this.log("小游戏任务", title, state, detail);
-            }
-        }
-        Games host = new Games();
-        host.runner = new GameTaskRunner(host, interval, () -> {
-            if (host.attemptedStart && !host.resumed) gameRuns.remove(slot);
-            if (gameRunner == host.runner) gameRunner = null;
-            finished.run();
-        });
-        gameRunner = host.runner;
-        gameRunner.start(account, date);
     }
 
     private NativeTaskRunner coinRunner(long account, String date, long interval, Runnable finished) {

@@ -12,16 +12,16 @@ import java.util.function.Function;
 
 final class MonitorUploadControl {
     private static final String[] AD_CONFIG_CLASSES = {
-            "ryxq.eja", "ryxq.wla", "ryxq.tla"
+            "ryxq.eja", "ryxq.wla", "ryxq.tla", "ryxq.nja"
     };
     private static final String[] MONITOR_RUNNERS = {
-            "ryxq.jp7$b", "ryxq.xr7$b", "ryxq.ur7$b"
+            "ryxq.jp7$b", "ryxq.xr7$b", "ryxq.ur7$b", "ryxq.gp7$b"
     };
     private static final String[] STATISTICS_REPORTERS = {
-            "ryxq.kjb", "ryxq.gmb", "ryxq.dmb"
+            "ryxq.kjb", "ryxq.gmb", "ryxq.dmb", "ryxq.bkb"
     };
     private static final String[] STATISTICS_OPTIONS = {
-            "ryxq.hjb", "ryxq.dmb", "ryxq.amb"
+            "ryxq.hjb", "ryxq.dmb", "ryxq.amb", "ryxq.yjb"
     };
 
     static void install(Function<Executable, XposedModule.HookBuilder> hooks,
@@ -51,7 +51,7 @@ final class MonitorUploadControl {
                 writer.getDeclaredMethod("reportResult",
                         loader.loadClass("com.duowan.monitor.mode.MonitorReportResult")),
                 adConfigReceived,
-                loader.loadClass("ryxq.kc").getDeclaredMethod("anchorOrderArrive", String.class, String.class,
+                loader.loadClass(profile == 3 ? "ryxq.yb" : "ryxq.kc").getDeclaredMethod("anchorOrderArrive", String.class, String.class,
                         long.class, long.class, String.class, String.class, String.class, long.class, boolean.class),
                 statistics.getDeclaredMethod("addTask", event),
                 statistics.getDeclaredMethod("addTaskWithDirectly", event),

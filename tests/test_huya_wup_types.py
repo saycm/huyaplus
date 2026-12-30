@@ -158,7 +158,7 @@ class HuyaWupTypesTest(unittest.TestCase):
                     self.run_probe(root, "loader-cache", cache)
 
     def test_known_factories_are_resolved_by_signature(self):
-        for name in ("n25", "g05", "d05", "ev6"):
+        for name in ("n25", "g05", "d05", "ev6", "c15"):
             with self.subTest(name=name), tempfile.TemporaryDirectory(prefix="wup-factory-") as folder:
                 root = Path(folder)
                 self.compile(root, {

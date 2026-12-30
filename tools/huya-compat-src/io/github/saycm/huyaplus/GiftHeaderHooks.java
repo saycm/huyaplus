@@ -50,11 +50,18 @@ final class GiftHeaderHooks {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) { owner.logFailure(failure); }
         try {
             Class<?> container = loader.loadClass("com.duowan.kiwi.props.impl.view.PropertyContainerViewV2");
+            Method medal;
+            boolean renamed = false;
+            try { medal = container.getDeclaredMethod("M"); }
+            catch (NoSuchMethodException missing) {
+                medal = container.getDeclaredMethod("F");
+                renamed = true;
+            }
             Method[] updates = {
                 container.getDeclaredMethod("onViewCreated", Context.class),
                 container.getDeclaredMethod("onFrameShow", loader.loadClass("com.duowan.kiwi.props.api.PropItemFrame$Style")),
-                container.getDeclaredMethod("M"),
-                container.getDeclaredMethod("H"),
+                medal,
+                container.getDeclaredMethod(renamed ? "A" : "H"),
                 container.getDeclaredMethod("updateConsumptionMedal", loader.loadClass("com.duowan.HUYA.UserConsumeLevelInfo"))
             };
             for (Method update : updates) owner.trackedHook(update).intercept(chain -> {

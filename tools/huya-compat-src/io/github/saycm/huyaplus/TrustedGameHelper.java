@@ -98,11 +98,9 @@ public final class TrustedGameHelper {
                 String action = new String(Base64.getDecoder().decode(line.substring(6)), StandardCharsets.UTF_8);
                 boolean video = NativeVideoRoute.valid(action);
                 boolean freeGift = NativeFreeGiftRoute.valid(action);
-                if (action.length() > 8192 || !video && !freeGift && (Process.myUid() == 1000
-                        || NativeGameRoute.gameKey(action).isEmpty()))
+                if (action.length() > 8192 || !video && !freeGift)
                     throw new IllegalArgumentException("Invalid native route");
-                Intent intent = video ? NativeVideoRoute.intent(action)
-                        : freeGift ? NativeFreeGiftRoute.intent(action) : NativeGameRoute.intent(action);
+                Intent intent = video ? NativeVideoRoute.intent(action) : NativeFreeGiftRoute.intent(action);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(display.getDisplay().getDisplayId());

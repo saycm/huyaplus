@@ -184,7 +184,7 @@ class SettingsEntryInsertionTest(unittest.TestCase):
         cls.android = SDK / "platforms/android-36/android.jar"
         result = subprocess.run([
             JDK / "bin" / ("javac" + EXE), "-J-Duser.language=en", "-J-Duser.country=US", "-encoding", "UTF-8", "-cp", cls.android,
-            "-d", cls.classes, *sources, module / "HuyaCompatEntry.java", module / "GlassSettings.java",
+            "-d", cls.classes, *sources, module / "HuyaCompatEntry.java", module / "FeatureContext.java", module / "FeatureRegistry.java", module / "CoreFeatureInstaller.java", module / "PageFeatureInstaller.java", module / "ContentFeatureInstaller.java", module / "TaskFeatureInstaller.java", module / "GlassSettings.java",
         ], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)

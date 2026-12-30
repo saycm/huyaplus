@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -60,7 +61,6 @@ public final class GlassDashboardActivity extends ModuleActivity {
         findViewById(R.id.appreciation_afdian).setOnClickListener(view ->
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.afdian_url)))));
         findViewById(R.id.user_agreement_entry).setOnClickListener(view -> showUserAgreement());
-
         bindLink(R.id.community_channel_row, R.string.channel_url);
         bindLink(R.id.community_discussion_row, R.string.discussion_url);
     }
@@ -84,6 +84,11 @@ public final class GlassDashboardActivity extends ModuleActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        try {
+            Intent service = new Intent(this, TrustedGameService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+        } catch (RuntimeException ignored) { }
         if (handler != null) handler.removeCallbacksAndMessages(null);
         checkFrameworkState();
         String version = HuyaVersion.installed(this);

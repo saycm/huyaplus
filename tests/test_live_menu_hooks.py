@@ -185,7 +185,7 @@ class LiveMenuHooksTests(unittest.TestCase):
         cls.classpath = os.pathsep.join(map(str, (work, SDK / "platforms/android-36/android.jar")))
         result = subprocess.run([
             JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", cls.classpath,
-            "-d", work, *paths, module / "HuyaCompatEntry.java", module / "GlassSettings.java",
+            "-d", work, *paths, module / "HuyaCompatEntry.java", module / "FeatureContext.java", module / "FeatureRegistry.java", module / "CoreFeatureInstaller.java", module / "PageFeatureInstaller.java", module / "ContentFeatureInstaller.java", module / "TaskFeatureInstaller.java", module / "GlassSettings.java",
         ], capture_output=True, text=True)
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)

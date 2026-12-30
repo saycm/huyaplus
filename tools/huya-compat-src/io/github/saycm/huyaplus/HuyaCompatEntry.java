@@ -16,31 +16,23 @@ public final class HuyaCompatEntry extends XposedModule {
     static final String TAG = "FuckAD";
     private static final String TARGET_PACKAGE = HuyaVersion.PACKAGE_NAME;
     private static Handler mainHandler;
-    private final ViewVisibility visibility = new ViewVisibility();
-    private final HomeHooks homeHooks = new HomeHooks(this, visibility);
-    private final MineHooks mineHooks = new MineHooks(this, visibility);
-    private final LiveMenuHooks liveMenuHooks = new LiveMenuHooks(this, visibility);
-    private final QualityHooks qualityHooks = new QualityHooks(this);
-    private final LiveRoomHooks liveRoomHooks = new LiveRoomHooks(this);
-    private final DisplayAdHooks displayAdHooks = new DisplayAdHooks(this);
-    private final TaskCenterHooks taskCenterHooks = new TaskCenterHooks(this);
-    private final RewardHooks rewardHooks = new RewardHooks(this);
-    private final GiftPanelHooks giftPanelHooks = new GiftPanelHooks(this);
-    private final AppUpdateHooks appUpdateHooks = new AppUpdateHooks(this);
+    private final FeatureContext featureContext = new FeatureContext(this);
+    private final FeatureRegistry featureRegistry = new FeatureRegistry(featureContext);
+    // Compatibility handles retained for existing lifecycle probes; feature code uses FeatureContext.
+    private final HomeHooks homeHooks = featureContext.homeHooks;
+    private final MineHooks mineHooks = featureContext.mineHooks;
+    private final LiveMenuHooks liveMenuHooks = featureContext.liveMenuHooks;
+    private final QualityHooks qualityHooks = featureContext.qualityHooks;
+    private final LiveRoomHooks liveRoomHooks = featureContext.liveRoomHooks;
+    private final DisplayAdHooks displayAdHooks = featureContext.displayAdHooks;
     private boolean hooksInitialized;
     private boolean interfaceOnly;
-    private boolean backgroundGamesEnabledAtStart;
     private boolean activityLoaderHookInstalled;
     private boolean activationChecked;
     private SharedPreferences prefs;
     private DailyAutomation dailyAutomation;
-    private final ThreadLocal<HookRegistration> hookRegistration = new ThreadLocal<>();
-
-    private static final class HookRegistration {
-        int registered;
-        int failed;
-        String reason = "";
-    }
+    private final HookRuntime hookRuntime = new HookRuntime(this,
+            failure -> log(Log.ERROR, TAG, "hook failure", failure));
 
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
@@ -144,7 +136,7 @@ public final class HuyaCompatEntry extends XposedModule {
                     } else if (isRootAuthorized()) {
                         logInfo("module Root verified");
                         HuyaWupTypes.configure(((Activity) activity).getPackageCodePath());
-                        giftPanelHooks.setContext((Activity) activity);
+                        featureContext.giftPanelHooks.setContext((Activity) activity);
                         interfaceOnly = HuyaVersion.interfaceOnly(version);
                         if (interfaceOnly) initializeInterfaceHooks(activity.getClass().getClassLoader());
                         else initializeHooks(activity.getClass().getClassLoader());
@@ -158,8 +150,6 @@ public final class HuyaCompatEntry extends XposedModule {
             Method onResume = type.getDeclaredMethod("onResume");
             trackedHook(onResume).intercept(chain -> {
                 Object result = chain.proceed();
-                if (backgroundGamesEnabledAtStart && chain.getThisObject() instanceof Activity
-                        && BackgroundGameDisplay.isSecondaryGameActivity((Activity) chain.getThisObject())) return result;
                 if (chain.getThisObject() instanceof Activity
                         && (VideoCoinAutomation.isSecondaryVideo((Activity) chain.getThisObject())
                             || FreeGiftBackgroundTask.isSecondaryTask((Activity) chain.getThisObject()))) return result;
@@ -169,6 +159,8 @@ public final class HuyaCompatEntry extends XposedModule {
                 }
                 if (hooksInitialized && !interfaceOnly && TARGET_PACKAGE.equals(android.app.Application.getProcessName())
                         && chain.getThisObject() instanceof android.content.Context) {
+                    if (chain.getThisObject() instanceof Activity
+                            && isStartupActivity((Activity) chain.getThisObject())) return result;
                     android.content.Context context = (android.content.Context) chain.getThisObject();
                     if (dailyAutomation == null) {
                         dailyAutomation = new DailyAutomation(this, prefs,
@@ -182,8 +174,6 @@ public final class HuyaCompatEntry extends XposedModule {
             Method onPause = type.getDeclaredMethod("onPause");
             trackedHook(onPause).intercept(chain -> {
                 Object result = chain.proceed();
-                if (backgroundGamesEnabledAtStart && chain.getThisObject() instanceof Activity
-                        && BackgroundGameDisplay.isSecondaryGameActivity((Activity) chain.getThisObject())) return result;
                 if (chain.getThisObject() instanceof Activity
                         && (VideoCoinAutomation.isSecondaryVideo((Activity) chain.getThisObject())
                             || FreeGiftBackgroundTask.isSecondaryTask((Activity) chain.getThisObject()))) return result;
@@ -198,6 +188,12 @@ public final class HuyaCompatEntry extends XposedModule {
         } catch (Throwable throwable) {
             logFailure(throwable);
         }
+    }
+
+    private static boolean isStartupActivity(Activity activity) {
+        String name = activity.getClass().getName();
+        return "com.duowan.kiwi.simpleactivity.SplashActivity".equals(name)
+                || "com.duowan.hypravacypolicy.ui.PrivacyDlgActivity".equals(name);
     }
 
     private boolean hasRiskConsent(Context context) {
@@ -224,11 +220,7 @@ public final class HuyaCompatEntry extends XposedModule {
     private synchronized void initializeInterfaceHooks(ClassLoader loader) {
         if (hooksInitialized || loader == null) return;
         hooksInitialized = true;
-        registerFeature("quality", true, () -> qualityHooks.hookDefaultQuality(loader));
-        registerFeature("mine", true, () -> mineHooks.hookMinePage(loader));
-        registerFeature("gift_panel", true, () -> giftPanelHooks.install(loader));
-        registerFeature("app_updates", true, () -> appUpdateHooks.install(loader));
-        HookStatus.record("activation", HookStatus.PARTIAL, "虎牙13.6.11已接入清晰度、我的页面、礼物设置及更新提示；其余接口尚未验证");
+        featureRegistry.initializeInterfaceHooks(loader);
     }
 
     private synchronized void initializeHooks(ClassLoader classLoader) {
@@ -236,109 +228,24 @@ public final class HuyaCompatEntry extends XposedModule {
             return;
         }
         hooksInitialized = true;
-        logInfo("initializing with activity loader " + classLoader);
-        NativeP2pGuard.start(prefs);
-        registerFeature("background_media_audio", true,
-                () -> BackgroundGameAudio.install(this::trackedHook, prefs));
-        registerFeature("quality", true, () -> qualityHooks.hookDefaultQuality(classLoader));
-        registerFeature("background_video_media", true,
-                () -> BackgroundVideoPolicy.install(this::trackedHook, classLoader));
-        registerFeature("p2p_control", true, () -> P2pCdnControl.install(this::trackedHook, classLoader));
-        backgroundGamesEnabledAtStart = isEnabled(GlassSettings.KEY_BACKGROUND_GAMES)
-                || isEnabled(GlassSettings.KEY_DAILY_GAMES);
-        registerFeature(GlassSettings.KEY_BACKGROUND_GAMES, backgroundGamesEnabledAtStart,
-                () -> BackgroundGameDisplay.install(this::trackedHook, prefs));
-        registerFeature("mine", true, () -> mineHooks.hookMinePage(classLoader));
-        registerFeature("navigation", true, () -> {
-            homeHooks.hookNavigationVisibility(classLoader);
-            homeHooks.hookHomeHotTab(classLoader);
-            homeHooks.hookHomeGameEntry(classLoader);
-            homeHooks.hookFollowRelatedVideos(classLoader);
-            homeHooks.hookHomeFeedFilters(classLoader);
-            homeHooks.hookFollowRecommendationRows(classLoader);
-        });
-        registerFeature("mall_ai_float", true, () -> homeHooks.hookMallAiFloat(classLoader));
-        registerFeature("live_menu", true, () -> liveMenuHooks.hookLiveMenu(classLoader));
-        registerFeature("gift_panel", true, () -> giftPanelHooks.install(classLoader));
-        registerFeature("app_updates", true, () -> appUpdateHooks.install(classLoader));
-        boolean ads = isEnabled(GlassSettings.KEY_ADS);
-        boolean liveCards = isEnabled(GlassSettings.KEY_LIVE_CARDS);
-        boolean liveCart = isEnabled(GlassSettings.KEY_LIVE_CART);
-        boolean liveLandscapeMark = isEnabled(GlassSettings.KEY_LIVE_LANDSCAPE_MARK);
-        boolean liveLandscapeSidebar = isEnabled(GlassSettings.KEY_LIVE_LANDSCAPE_SIDEBAR);
-        boolean liveRedPacket = isEnabled(GlassSettings.KEY_LIVE_RED_PACKET);
-        boolean hideWeekStarEntries = isEnabled(GlassSettings.KEY_LIVE_WEEK_STAR);
-        boolean rewards = isEnabled(GlassSettings.KEY_REWARDS);
-        boolean vipAds = isEnabled(GlassSettings.KEY_VIP_ADS);
-        boolean vip4k = isEnabled(GlassSettings.KEY_VIP_4K);
-        registerFeature("miniapp_ads", ads || rewards, () -> rewardHooks.hookMiniappAds(classLoader, ads, rewards));
-        registerFeature(GlassSettings.KEY_REWARDS, rewards, () -> {
-            rewardHooks.hookAmsReward(classLoader);
-            taskCenterHooks.hookTaskCenterRewards(classLoader);
-        });
-        registerFeature(GlassSettings.KEY_ADS, ads, () -> {
-            displayAdHooks.hookStartupGuide(classLoader);
-            displayAdHooks.hookDisplayAds(classLoader);
-            displayAdHooks.hookImmerseFeedAds(classLoader);
-            displayAdHooks.hookOfflineRoomAd(classLoader);
-            displayAdHooks.hookListAds(classLoader);
-            displayAdHooks.hookSplash(classLoader);
-        });
-        registerFeature(GlassSettings.KEY_RECOMMEND_VIDEO, isEnabled(GlassSettings.KEY_RECOMMEND_VIDEO),
-                () -> homeHooks.hookRecommendVideos(classLoader));
-        registerFeature("category_banners", true, () -> displayAdHooks.hookCategoryBannerAds(classLoader));
-        registerFeature("task_center_promotions", true, () -> taskCenterHooks.hookTaskCenterPromotions(classLoader));
-        registerFeature("live_room_cards", liveCards || liveCart || liveLandscapeSidebar,
-                () -> liveRoomHooks.hookLiveRoomCards(classLoader, liveCards, liveCart, liveLandscapeSidebar));
-        registerFeature(GlassSettings.KEY_LIVE_LANDSCAPE_MARK, liveLandscapeMark,
-                () -> liveRoomHooks.hookLandscapeHighlightMark(classLoader));
-        registerFeature(GlassSettings.KEY_LIVE_LANDSCAPE_SIDEBAR, liveLandscapeSidebar, () -> {
-            liveRoomHooks.hookLandscapeRewardShortcuts(classLoader);
-            liveRoomHooks.hookLandscapeRightSidebar(classLoader);
-        });
-        registerFeature(GlassSettings.KEY_LIVE_RED_PACKET, liveRedPacket, () -> liveRoomHooks.hookLiveRedPacket(classLoader));
-        registerFeature(GlassSettings.KEY_LIVE_WEEK_STAR, hideWeekStarEntries, () -> liveRoomHooks.hookWeekStarBanner(classLoader));
-        registerFeature(GlassSettings.KEY_LIVE_AD_BANNER, isEnabled(GlassSettings.KEY_LIVE_AD_BANNER),
-                () -> liveRoomHooks.hookNativeLiveAdBanner(classLoader));
-        registerFeature(GlassSettings.KEY_LIVE_AD_FLOAT, isEnabled(GlassSettings.KEY_LIVE_AD_FLOAT),
-                () -> liveRoomHooks.hookNativeLiveAdFloat(classLoader));
-        registerFeature(GlassSettings.KEY_VIP_ADS, vipAds, () -> displayAdHooks.hookVipAdFilter(classLoader));
-        registerFeature(GlassSettings.KEY_VIP_4K, vip4k, () -> displayAdHooks.hookVip4KPlayback(classLoader));
-        HookStatus.record("daily_automation", HookStatus.WAITING, "等待虎牙主界面恢复后创建每日任务调度");
+        featureRegistry.initializeHooks(classLoader);
     }
 
-    private void registerFeature(String feature, boolean enabled, Runnable install) {
-        if (!enabled) {
-            HookStatus.record(feature, HookStatus.DISABLED, "本次启动时功能开关关闭");
-            return;
-        }
-        HookRegistration registration = new HookRegistration();
-        hookRegistration.set(registration);
-        try { install.run(); }
-        catch (Throwable failure) { logFailure(failure); }
-        finally { hookRegistration.remove(); }
-        String state = registration.registered == 0 ? HookStatus.FAILED
-                : registration.failed == 0 ? HookStatus.REGISTERED : HookStatus.PARTIAL;
-        String reason = "已注册 " + registration.registered + " 个接口";
-        if (!registration.reason.isEmpty()) reason += "；" + registration.reason;
-        else if (registration.registered == 0) reason += "；未找到可注册的宿主接口";
-        HookStatus.record(feature, state, reason);
+    void registerFeature(String feature, boolean enabled, Runnable install) {
+        hookRuntime.register(feature, enabled, install);
     }
 
     HookBuilder trackedHook(java.lang.reflect.Executable target) {
-        HookBuilder delegate = hook(target);
-        return new HookBuilder() {
-            @Override public HookBuilder setPriority(int priority) { delegate.setPriority(priority); return this; }
-            @Override public HookBuilder setExceptionMode(ExceptionMode mode) { delegate.setExceptionMode(mode); return this; }
-            @Override public HookBuilder setId(String id) { delegate.setId(id); return this; }
-            @Override public HookHandle intercept(Hooker interceptor) {
-                HookHandle handle = delegate.intercept(interceptor);
-                HookRegistration registration = hookRegistration.get();
-                if (registration != null) registration.registered++;
-                return handle;
-            }
-        };
+        return hookRuntime.track(target);
     }
+
+    boolean tryCapability(Runnable install) { return hookRuntime.optional(install); }
+
+    java.util.function.Consumer<Runnable> featureCleanup() { return hookRuntime.cleanupOwner(); }
+
+    void onFeatureCleanup(Runnable cleanup) { featureCleanup().accept(cleanup); }
+
+    void applied(String detail) { hookRuntime.effect(detail); }
 
     static String text(Object value) {
         return value == null ? "" : value.toString();
@@ -360,7 +267,7 @@ public final class HuyaCompatEntry extends XposedModule {
                 return method;
             }
         }
-        if (hookRegistration.get() != null) {
+        if (hookRuntime.installing()) {
             logFailure(new NoSuchMethodException(type.getName() + "." + name + "/" + parameterCount));
         }
         return null;
@@ -388,11 +295,7 @@ public final class HuyaCompatEntry extends XposedModule {
     }
 
     void logFailure(Throwable throwable) {
-        HookRegistration registration = hookRegistration.get();
-        if (registration != null) {
-            registration.failed++;
-            registration.reason = throwable.getClass().getSimpleName() + ": " + throwable.getMessage();
-        }
+        hookRuntime.failure(throwable);
         log(Log.ERROR, TAG, "hook failure", throwable);
     }
 

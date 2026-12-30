@@ -180,6 +180,9 @@ class HuyaMiniappRewardsTest(unittest.TestCase):
         cls.classpath = os.pathsep.join([
             str(cls.root / "classes"), str(SDK / "platforms/android-36/android.jar")
         ])
+        sources.extend(str(ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus" / (name + ".java")) for name in
+                       ("FeatureContext", "FeatureRegistry", "CoreFeatureInstaller", "PageFeatureInstaller",
+                        "ContentFeatureInstaller", "TaskFeatureInstaller"))
         result = subprocess.run([
             str(JDK / "bin/javac.exe"), "-encoding", "UTF-8", "-cp", cls.classpath,
             "-d", str(cls.root / "classes"), *sources,

@@ -28,11 +28,13 @@ import java.util.function.Function;
 /** Audio and source limits belong to this task's display, never the media stream as a whole. */
 final class BackgroundVideoPolicy {
     private static final String VIDEO = "com.duowan.kiwi.immersepage.impl.ImmersePageActivity";
+    private static final String GAME = "com.duowan.kiwi.hyextgame.impl.MiniGameHostActivity";
     private static final String TAG = "HuyaBackgroundVideo";
     private static volatile int displayId;
     private static volatile Class<?> urlType;
     private static volatile Consumer<String> failure;
     private static boolean installed;
+    private static boolean displayIsolationInstalled;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Map<Object, PendingStart> pendingStarts = new WeakHashMap<>();
     private static final Map<Object, WeakReference<Object>> initializingPlayers = Collections.synchronizedMap(new WeakHashMap<>());
@@ -132,7 +134,61 @@ final class BackgroundVideoPolicy {
         } catch (ReflectiveOperationException | RuntimeException ignored) { }
     }
 
+    static synchronized void installDisplayIsolation(
+            Function<Executable, XposedModule.HookBuilder> hooks, ClassLoader loader) {
+        if (displayIsolationInstalled) return;
+        try {
+            Class<?> hostActivity = loader.loadClass("com.duowan.biz.ui.KiwiBaseActivity");
+            Method[] configurationCallbacks = {
+                    hostActivity.getDeclaredMethod("onConfigurationChanged", android.content.res.Configuration.class),
+                    hostActivity.getDeclaredMethod("onMultiWindowModeChanged", boolean.class, android.content.res.Configuration.class)
+            };
+            Method screenValue = loader.loadClass("com.duowan.ark.ArkValue")
+                    .getDeclaredMethod("updateScreenValue", Context.class);
+            Method orientation = loader.loadClass("com.duowan.kiwi.ui.utils.OrientationUtil")
+                    .getDeclaredMethod("setScreenOrientation", boolean.class);
+            Method layoutEvent = loader.loadClass("com.duowan.ark.ArkUtils").getDeclaredMethod("send", Object.class);
+            for (Method method : configurationCallbacks) hooks.apply(method).intercept(chain -> {
+                Activity activity = (Activity) chain.getThisObject();
+                boolean owned = privateActivity(activity);
+                if (owned) privateActivities.put(activity, activity.getWindowManager().getDefaultDisplay().getDisplayId());
+                boolean previous = privateConfiguration.get();
+                privateConfiguration.set(owned);
+                try { return chain.proceed(); }
+                finally {
+                    if (previous) privateConfiguration.set(true);
+                    else privateConfiguration.remove();
+                }
+            });
+            hooks.apply(screenValue).intercept(chain -> {
+                if (!privateActivity(chain.getArg(0))) return chain.proceed();
+                Log.i(TAG, "private display shared screen dimensions update suppressed");
+                return null;
+            });
+            hooks.apply(orientation).intercept(chain -> {
+                if (!privateConfiguration.get()) return chain.proceed();
+                Log.i(TAG, "private display global orientation change suppressed");
+                return null;
+            });
+            hooks.apply(layoutEvent).intercept(chain -> {
+                Object event = chain.getArg(0);
+                if (privateConfiguration.get() && event != null
+                        && (event.getClass().getName().equals("com.duowan.kiwi.event.ConfigurationChangedEvent")
+                        || event.getClass().getName().equals("com.duowan.biz.ui.NotifyFreeformCheck"))) {
+                    Log.i(TAG, "private display global layout event suppressed");
+                    return null;
+                }
+                return chain.proceed();
+            });
+            displayIsolationInstalled = true;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("background display isolation interface mismatch: "
+                    + failureSummary(failure), failure);
+        }
+    }
+
     static void install(Function<Executable, XposedModule.HookBuilder> hooks, ClassLoader loader) {
+        installDisplayIsolation(hooks, loader);
         if (installed) return;
         try {
             Class<?> base = loader.loadClass("com.duowan.kiwi.hyvideoview.BaseVideoView");
@@ -177,16 +233,6 @@ final class BackgroundVideoPolicy {
             audio.add(proxy.getMethod("setVolume", int.class));
             Class<?> videoActivity = loader.loadClass(VIDEO);
             videoActivity.getDeclaredMethod("onCreate", android.os.Bundle.class);
-            Class<?> hostActivity = loader.loadClass("com.duowan.biz.ui.KiwiBaseActivity");
-            Method[] configurationCallbacks = {
-                    hostActivity.getDeclaredMethod("onConfigurationChanged", android.content.res.Configuration.class),
-                    hostActivity.getDeclaredMethod("onMultiWindowModeChanged", boolean.class, android.content.res.Configuration.class)
-            };
-            Method screenValue = loader.loadClass("com.duowan.ark.ArkValue")
-                    .getDeclaredMethod("updateScreenValue", Context.class);
-            Method orientation = loader.loadClass("com.duowan.kiwi.ui.utils.OrientationUtil")
-                    .getDeclaredMethod("setScreenOrientation", boolean.class);
-            Method layoutEvent = loader.loadClass("com.duowan.ark.ArkUtils").getDeclaredMethod("send", Object.class);
             List<Method> liveMute = new ArrayList<>();
             for (Method method : liveController(loader).getDeclaredMethods())
                 if (method.getName().equals("setMute") && method.getReturnType() == void.class
@@ -197,40 +243,6 @@ final class BackgroundVideoPolicy {
             base.getMethod("getIVideoPlayer");
             proxy.getMethod("getContainer");
             proxy.getMethod("isMute");
-            for (Method method : configurationCallbacks) hooks.apply(method).intercept(chain -> {
-                Activity activity = (Activity) chain.getThisObject();
-                boolean owned = privateActivity(activity);
-                if (owned) privateActivities.put(activity, activity.getWindowManager().getDefaultDisplay().getDisplayId());
-                boolean previous = privateConfiguration.get();
-                // A nested foreground callback retains its own authority to publish layout changes.
-                privateConfiguration.set(owned);
-                try { return chain.proceed(); }
-                finally {
-                    if (previous) privateConfiguration.set(true);
-                    else privateConfiguration.remove();
-                }
-            });
-            hooks.apply(screenValue).intercept(chain -> {
-                if (!privateActivity(chain.getArg(0))) return chain.proceed();
-                // Huya stores these dimensions in process-wide static fields used by live pages.
-                Log.i(TAG, "private VOD shared screen dimensions update suppressed");
-                return null;
-            });
-            hooks.apply(orientation).intercept(chain -> {
-                if (!privateConfiguration.get()) return chain.proceed();
-                Log.i(TAG, "private VOD global orientation change suppressed");
-                return null;
-            });
-            hooks.apply(layoutEvent).intercept(chain -> {
-                Object event = chain.getArg(0);
-                if (privateConfiguration.get() && event != null
-                        && (event.getClass().getName().equals("com.duowan.kiwi.event.ConfigurationChangedEvent")
-                        || event.getClass().getName().equals("com.duowan.biz.ui.NotifyFreeformCheck"))) {
-                    Log.i(TAG, "private VOD global layout event suppressed");
-                    return null;
-                }
-                return chain.proceed();
-            });
             for (Method method : videoActivity.getDeclaredMethods()) {
                 String name = method.getName();
                 if (!(name.equals("onCreate") || name.equals("onStart") || name.equals("onResume")
@@ -394,7 +406,7 @@ final class BackgroundVideoPolicy {
     }
 
     private static Class<?> liveController(ClassLoader loader) throws ClassNotFoundException {
-        for (String name : new String[]{"ryxq.li6", "ryxq.oi6", "ryxq.cg6"}) {
+        for (String name : new String[]{"ryxq.gg6", "ryxq.li6", "ryxq.oi6", "ryxq.cg6"}) {
             try {
                 Class<?> candidate = loader.loadClass(name);
                 if (candidate.isInterface()) continue;
@@ -473,7 +485,8 @@ final class BackgroundVideoPolicy {
                 Activity activity = (Activity) target;
                 int actual = activity.getWindowManager().getDefaultDisplay().getDisplayId();
                 Integer previous = privateActivities.get(activity);
-                return actual > 0 && (owns(activity) || previous != null && previous == actual);
+                return actual > 0 && (GAME.equals(activity.getClass().getName())
+                        || owns(activity) || previous != null && previous == actual);
             }
             if (!(target instanceof ContextWrapper)) return false;
             target = ((ContextWrapper) target).getBaseContext();

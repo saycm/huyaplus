@@ -222,6 +222,7 @@ public class SequenceTest {
  }
  public static void main(String[] args){
   String scenario=args.length>0?args[0]:"";
+  boolean dailySign=scenario.startsWith("daily-sign-");
   boolean offlineStart="offline-start".equals(scenario);
   boolean badgeSwitch="account-switch-during-badges".equals(scenario);
   boolean snapshotSwitch="task-snapshot-account-switch".equals(scenario);
@@ -242,6 +243,7 @@ public class SequenceTest {
      return key.equals(GlassSettings.KEY_GIFT_ROOMS)?(split?"123=6":"123=1"):"";
     }
     if(method.getName().equals("getBoolean")){
+     if(dailySign)return !scenario.equals("daily-sign-off")&&key.equals(GlassSettings.KEY_DICE_WELFARE_SIGN);
      if(offlineStart||snapshotSwitch)
       return key.equals(GlassSettings.KEY_NATIVE_TASKS)||(Boolean)values[1];
      if(badgeSwitch)return key.equals(GlassSettings.KEY_AUTO_SIGN);
@@ -275,6 +277,19 @@ public class SequenceTest {
   HuyaTaskClient.offlineCoins=offlineStart;
   if(badgeSwitch)ryxq.TestServer.drop=true;
   engine.onOpen(new Context());
+  if(dailySign){
+   Handler.advance(60000);
+   engine.onOpen(new Context());
+   new DailyAutomation(new io.github.libxposed.api.XposedModule(){},
+     prefs,SequenceTest.class.getClassLoader()).onOpen(new Context());
+   Handler.advance(60000);
+   int expected=scenario.equals("daily-sign-off")?0:1;
+   if(java.util.Collections.frequency(HuyaTaskClient.calls,"executeUserSign")!=expected)
+    throw new AssertionError("daily sign must honor its switch and persist same-day deduplication: "+HuyaTaskClient.calls);
+   if(HuyaTaskClient.calls.contains("getJumpGameModule")||ryxq.TestServer.lists!=0||!grainSends.isEmpty())
+    throw new AssertionError("daily sign must run without dice, badge or gift tasks");
+   return;
+  }
   if(snapshotSwitch){
    for(long uid:new long[]{111,222,111,111,0,111}){
     ryxq.axa.uid=uid;
@@ -482,12 +497,14 @@ public class SequenceTest {
                 files.append(str(path))
             package = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
             files += [str(package / (name + ".java")) for name in ("HuyaCompatEntry", "GlassSettings")]
+            files += [str(package / (name + ".java")) for name in ("FeatureContext", "FeatureRegistry",
+                      "CoreFeatureInstaller", "PageFeatureInstaller", "ContentFeatureInstaller", "TaskFeatureInstaller")]
             android = SDK / "platforms/android-36/android.jar"
             result = subprocess.run([str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8",
                                      "-cp", str(android), "-d", str(folder / "classes"), *files],
                                     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for case in ([], ["free-grain"], ["gift-already-submitted"],
+            for case in ([], ["daily-sign-on"], ["daily-sign-off"], ["free-grain"], ["gift-already-submitted"],
                          ["gift-relogin"], ["gift-relogin-during-sign"], ["gift-relogin-during-dice"],
                          ["gift-stale-account"], ["gift-stale-day"], ["offline-start"],
                          ["account-switch-during-badges"], ["task-snapshot-account-switch"],

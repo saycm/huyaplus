@@ -49,7 +49,7 @@ public class ConsentEarlyTest {
 import io.github.libxposed.api.XposedModule;import io.github.saycm.huyaplus.HuyaCompatEntry;
 public class InterfaceVersionTest {
  public static void main(String[] args)throws Throwable {
-  android.content.pm.PackageManager.huyaVersion="13.6.11";
+  android.content.pm.PackageManager.huyaVersion=args[0];
   HuyaCompatEntry entry=new HuyaCompatEntry();
   entry.onPackageReady(new LoaderLifecycleTest.Param("com.duowan.kiwi",new LoaderLifecycleTest.Recorder()));
   ClassLoader loader=new LoaderLifecycleTest.ActivityLoader();
@@ -73,25 +73,28 @@ public class InterfaceVersionTest {
                 path.write_text(text, encoding='utf8')
                 files.append(str(path))
             package = ROOT / 'tools/huya-compat-src/io/github/saycm/huyaplus'
-            files += [str(package / (name + '.java')) for name in ('HuyaCompatEntry', 'GlassSettings')]
+            files += [str(package / (name + '.java')) for name in (
+                'HuyaCompatEntry', 'GlassSettings', 'FeatureContext', 'FeatureRegistry',
+                'CoreFeatureInstaller', 'PageFeatureInstaller', 'ContentFeatureInstaller', 'TaskFeatureInstaller')]
             cp = os.pathsep.join((str(folder), str(SDK / 'platforms/android-36/android.jar')))
             result = subprocess.run([JDK / 'bin' / ('javac' + EXE), '-encoding', 'UTF-8',
                                      '-cp', cp, '-d', folder, *files], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for version in ('13.6.1', '13.6.3', '13.6.11'):
+            for version in ('13.6.1', '13.6.3', '13.6.11', '13.6.22'):
                 for consent in ('missing', 'stale', 'unavailable', 'accepted'):
                     with self.subTest(version=version, consent=consent):
                         result = subprocess.run([JDK / 'bin' / ('java' + EXE), '-cp', cp,
                                                  'RootGateTest', 'granted', version, consent],
                                                 capture_output=True, text=True)
                         self.assertEqual(result.returncode, 0, result.stderr)
-            for version in ('13.6.1', '13.6.3', '13.6.11'):
+            for version in ('13.6.1', '13.6.3', '13.6.11', '13.6.22'):
                 for consent in ('stale', 'unavailable', 'accepted'):
                     with self.subTest(early_version=version, consent=consent):
                         result = subprocess.run([JDK / 'bin' / ('java' + EXE), '-cp', cp,
                                                  'io.github.saycm.huyaplus.ConsentEarlyTest', consent, version],
                                                 capture_output=True, text=True)
                         self.assertEqual(result.returncode, 0, result.stderr)
-            result = subprocess.run([JDK / 'bin' / ('java' + EXE), '-cp', cp, 'InterfaceVersionTest'],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            for version in ('13.6.11', '13.6.22'):
+                result = subprocess.run([JDK / 'bin' / ('java' + EXE), '-cp', cp, 'InterfaceVersionTest', version],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)

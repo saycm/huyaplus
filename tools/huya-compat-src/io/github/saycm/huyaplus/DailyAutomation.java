@@ -339,29 +339,16 @@ final class DailyAutomation {
     private void requestLogSync() {
         logsDirty.set(true);
         if (!syncingLogs.compareAndSet(false, true)) return;
-        new Thread(this::syncLogs, "FuckAD-log-sync").start();
+        BackgroundWork.execute(this::syncLogs);
     }
 
     private void syncLogs() {
         boolean failed = false;
         try {
             while (logsDirty.getAndSet(false)) {
-                String scope = store.taskScope();
-                ArrayList<Bundle> tasks = store.tasks(scope);
-                Bundle taskBatch = new Bundle();
-                taskBatch.putParcelableArrayList("tasks", scope.equals(store.taskScope()) ? tasks : new ArrayList<>());
-                requireSyncReply(context.getContentResolver().call(
-                        TaskLogProvider.URI, "import_tasks", null, taskBatch));
-                ArrayList<Bundle> events = store.events();
-                for (int start = 0; start < events.size(); start += 50) {
-                    Bundle batch = new Bundle();
-                    batch.putParcelableArrayList("events", new ArrayList<>(
-                            events.subList(start, Math.min(start + 50, events.size()))));
-                    requireSyncReply(context.getContentResolver().call(TaskLogProvider.URI, "import", null, batch));
-                    store.acknowledgeEvents(events.get(Math.min(start + 50, events.size()) - 1).getLong("id"));
-                }
+                TaskLogPublisher.publish(context, store);
             }
-            requireSyncReply(context.getContentResolver().call(TaskLogProvider.URI, "sync_complete", null, null));
+            TaskLogPublisher.complete(context);
             HookStatus.retryPending();
             syncFailureLogged = false;
         } catch (RuntimeException failure) {
@@ -378,13 +365,9 @@ final class DailyAutomation {
         } finally {
             syncingLogs.set(false);
             if (!failed && logsDirty.get() && syncingLogs.compareAndSet(false, true)) {
-                new Thread(this::syncLogs, "FuckAD-log-sync").start();
+                BackgroundWork.execute(this::syncLogs);
             }
         }
-    }
-
-    private static void requireSyncReply(Bundle reply) {
-        if (reply == null) throw new IllegalStateException("Log provider did not acknowledge synchronization");
     }
 
     private void installCallbacks() throws ReflectiveOperationException {

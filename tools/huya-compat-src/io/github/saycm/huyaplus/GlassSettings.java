@@ -37,6 +37,7 @@ public final class GlassSettings {
     public static final String KEY_VIDEO_COINS = "video_coins_auto_all";
     public static final String KEY_VIDEO_COIN_BUTTON = "video_coin_floating_button";
     public static final String KEY_DAILY_GAMES_EPOCH = "daily_games_epoch";
+    static final String KEY_GAME_TASKS_HIDDEN_RESET = "game_tasks_hidden_reset_v1";
     public static final String KEY_AUTO_DICE = "auto_dice";
     public static final String KEY_DICE_MISSIONS = "dice_missions";
     public static final String KEY_DICE_WELFARE_SIGN = "dice_welfare_sign";

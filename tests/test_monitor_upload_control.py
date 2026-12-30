@@ -138,10 +138,13 @@ public class MonitorUploadControlTest {
    }
   }else if(args[0].startsWith("missing-")){
    String profile=args[0].substring("missing-".length());
-   String missing=profile.equals("legacy")?"ryxq.eja":profile.equals("latest")?"ryxq.wla":"ryxq.tla";
+   boolean modern=profile.equals("13.6.22");
+   String missing=modern?"ryxq.nja":profile.equals("legacy")?"ryxq.eja":profile.equals("latest")?"ryxq.wla":"ryxq.tla";
    try{
     MonitorUploadControl.install(MonitorUploadControlTest::hook,new ClassLoader(loader){
      public Class<?> loadClass(String name)throws ClassNotFoundException {
+      if(!modern&&name.equals("ryxq.nja"))throw new ClassNotFoundException(name);
+      if(modern&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")||name.equals("ryxq.tla")))return String.class;
       if(profile.equals("latest")&&name.equals("ryxq.eja"))return String.class;
       if(profile.equals("latest")&&name.equals("ryxq.tla"))
        throw new ClassNotFoundException(name);
@@ -161,10 +164,13 @@ public class MonitorUploadControlTest {
   }else{
    String profile=args[0];
    boolean latest=profile.equals("latest");
-   boolean current=profile.equals("13.6.3")||profile.equals("13.6.11");
+   boolean modern=profile.equals("13.6.22");
+   boolean current=profile.equals("13.6.3")||profile.equals("13.6.11")||modern;
    boolean newest=profile.equals("newest")||current;
    ClassLoader host=new ClassLoader(loader){
     public Class<?> loadClass(String name)throws ClassNotFoundException {
+     if(modern&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")||name.equals("ryxq.tla")))
+      return String.class;
      if(!current&&name.equals("com.duowan.newreport.NewReportModule"))
       throw new ClassNotFoundException(name);
      if(newest&&(name.equals("ryxq.eja")||name.equals("ryxq.wla")))return String.class;
@@ -176,13 +182,14 @@ public class MonitorUploadControlTest {
     }
    };
    MonitorUploadControl.install(MonitorUploadControlTest::hook,host,true);
-   String ad=newest?"ryxq.tla":latest?"ryxq.wla":"ryxq.eja";
-   String monitor=newest?"ryxq.ur7$b":latest?"ryxq.xr7$b":"ryxq.jp7$b";
-   String reporter=newest?"ryxq.dmb":latest?"ryxq.gmb":"ryxq.kjb";
+   String ad=modern?"ryxq.nja":newest?"ryxq.tla":latest?"ryxq.wla":"ryxq.eja";
+   String monitor=modern?"ryxq.gp7$b":newest?"ryxq.ur7$b":latest?"ryxq.xr7$b":"ryxq.jp7$b";
+   String reporter=modern?"ryxq.bkb":newest?"ryxq.dmb":latest?"ryxq.gmb":"ryxq.kjb";
+   String anchor=modern?"ryxq.yb":"ryxq.kc";
    Set<String> expected=new HashSet<>(Arrays.asList(
     "com.duowan.monitor.core.WupWriter#a","com.duowan.monitor.core.WupWriter$a#run",
     monitor+"#run","com.duowan.monitor.core.WupWriter#reportResult",
-    ad+"#reportAdConfigReceived","ryxq.kc#anchorOrderArrive",
+    ad+"#reportAdConfigReceived",anchor+"#anchorOrderArrive",
     "com.huya.statistics.core.TaskManager#addTask",
     "com.huya.statistics.core.TaskManager#addTaskWithDirectly",
     "com.huya.statistics.core.TaskManager$a#run","com.huya.statistics.core.TaskManager$e#run",
@@ -206,6 +213,15 @@ public class MonitorUploadControlTest {
 }
 ''',
 }
+
+
+for old, new in (('tla', 'nja'), ('ur7', 'gp7'), ('dmb', 'bkb'), ('amb', 'yjb'), ('kc', 'yb')):
+    FIXTURES['ryxq/' + new + '.java'] = FIXTURES['ryxq/' + old + '.java'].replace(old, new)
+FIXTURES['com/huya/statistics/core/StatisticsReportResultHelper.java'] = FIXTURES[
+    'com/huya/statistics/core/StatisticsReportResultHelper.java'].replace(
+        'public class StatisticsReportResultHelper {',
+        'public class StatisticsReportResultHelper {\n'
+        ' public static void reportCache(android.content.Context context,ryxq.yjb options){}')
 
 
 class MonitorUploadControlTests(unittest.TestCase):
@@ -248,7 +264,7 @@ class MonitorUploadControlTests(unittest.TestCase):
         self.run_case('newest')
 
     def test_missing_interface_fails_before_registering_any_hooks(self):
-        for profile in ('legacy', 'latest', 'newest'):
+        for profile in ('legacy', 'latest', 'newest', '13.6.22'):
             with self.subTest(profile=profile):
                 self.run_case('missing-' + profile)
 
@@ -256,6 +272,9 @@ class MonitorUploadControlTests(unittest.TestCase):
         for version in ('13.6.3', '13.6.11'):
             with self.subTest(version=version):
                 self.run_case(version)
+
+    def test_13622_renamed_monitor_interfaces(self):
+        self.run_case('13.6.22')
 
     def test_new_report_signature_mismatch_fails_before_registering_any_hooks(self):
         self.run_case('missing-new-report')

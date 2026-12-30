@@ -23,6 +23,8 @@ public class Uri {
 import java.util.*;
 public class Bundle {
  private final Map<String,Object> values=new HashMap<>();
+ public Bundle(){}
+ public Bundle(Bundle source){values.putAll(source.values);}
  public boolean isEmpty(){return values.isEmpty();}
  public int size(){return values.size();}
  public Set<String> keySet(){return values.keySet();}
@@ -162,7 +164,6 @@ final class LocalTaskStore {
  }
  void replaceTasks(String scope,List<NativeTaskCatalog.Task> tasks){if(onAppend!=null)onAppend.run();}
  void replaceDiceTasks(String scope,List<DiceTaskCatalog.Task> tasks){if(onAppend!=null)onAppend.run();}
- void replaceGameTasks(String scope,GameTaskCatalog.Snapshot tasks){if(onAppend!=null)onAppend.run();}
  ArrayList<Bundle> events(){
   ArrayList<Bundle> pending=new ArrayList<>();
   for(Bundle row:localEvents)if(row.getLong("id")>acknowledged)pending.add(row);
@@ -481,8 +482,9 @@ public class DailyEngineTest {
   Handler.advance(360000);
   int lists=TestServer.lists,signs=TestServer.signs;
   if("sync-incremental".equals(args[0])||"sync-null".equals(args[0])){
-   for(Thread thread:Thread.getAllStackTraces().keySet())
-    if("FuckAD-log-sync".equals(thread.getName()))thread.join(3000);
+   java.util.concurrent.CountDownLatch synced=new java.util.concurrent.CountDownLatch(1);
+   BackgroundWork.execute(synced::countDown);
+   if(!synced.await(3,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("publication worker stalled");
    if("sync-incremental".equals(args[0])){
     long drained=System.currentTimeMillis()+3000;
     while(LocalTaskStore.acknowledged<LocalTaskStore.lastId&&System.currentTimeMillis()<drained)Thread.sleep(10);
@@ -518,9 +520,9 @@ public class DailyEngineTest {
    return;
   }
   if("sync-resume".equals(args[0])){
-   for(Thread thread:Thread.getAllStackTraces().keySet()){
-    if("FuckAD-log-sync".equals(thread.getName()))thread.join(3000);
-   }
+   java.util.concurrent.CountDownLatch synced=new java.util.concurrent.CountDownLatch(1);
+   BackgroundWork.execute(synced::countDown);
+   if(!synced.await(3,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("publication worker stalled");
    if(ContentResolver.completed!=0)throw new AssertionError("blocked sync was marked complete");
    ContentResolver.blocked=false;
    engine.onOpen(context);
@@ -573,7 +575,7 @@ public class DailyEngineTest {
     if(!ContentResolver.entered.await(2,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("sync never started");
     for(int i=0;i<25;i++)Context.receiver.onReceive(context,sync);
     long threads=Thread.getAllStackTraces().keySet().stream()
-      .filter(t->"FuckAD-log-sync".equals(t.getName())).count();
+      .filter(t->"HuyaPlus-publication".equals(t.getName())).count();
     if(threads!=1)throw new AssertionError("Parallel sync threads: "+threads);
     if(lists!=0||signs!=0)throw new AssertionError("sync ran automatic tasks");
    }finally{ContentResolver.release.countDown();}
@@ -640,7 +642,8 @@ class DailyAutomationTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
                 sources.append(str(path))
-            for name in ("HuyaCompatEntry", "GlassSettings"):
+            for name in ("HuyaCompatEntry", "GlassSettings", "FeatureContext", "FeatureRegistry",
+                         "CoreFeatureInstaller", "PageFeatureInstaller", "ContentFeatureInstaller", "TaskFeatureInstaller"):
                 sources.append(str(ROOT / f"tools/huya-compat-src/io/github/saycm/huyaplus/{name}.java"))
             android = SDK / "platforms/android-36/android.jar"
             result = subprocess.run(

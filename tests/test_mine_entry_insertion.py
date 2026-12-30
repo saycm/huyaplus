@@ -14,7 +14,9 @@ FIXTURES = {
     "android/content/res/Resources.java": """
 package android.content.res;
 public class Resources {
+ public int queries;public boolean lateLoaded;
  public int getIdentifier(String name,String type,String pkg){
+  queries++;if(name.equals("late"))return lateLoaded?155:0;
   int index=java.util.List.of("user_info_panel","im_setting","lizard_container","wallet_container",
    "single_line_container","sl_title","my_tab_modules_list","title_view").indexOf(name);
   return index<0?0:index+77;
@@ -305,6 +307,14 @@ public class MineEntryInsertionTest {
   Object installedHooks=featureField.get(entry);
   Method install=installedHooks.getClass().getDeclaredMethod("hookMinePage",ClassLoader.class);
   install.setAccessible(true);install.invoke(installedHooks,MineEntryInsertionTest.class.getClassLoader());
+  if(args[0].equals("resource-cache")){
+   Page page=new Page();Method lookup=installedHooks.getClass().getDeclaredMethod("mineView",View.class,String.class);lookup.setAccessible(true);
+   for(int i=0;i<20;i++)lookup.invoke(installedHooks,page.root,"wallet_container");
+   check(page.host.resources.queries==1,"layout callbacks repeatedly resolved a known resource id");
+   lookup.invoke(installedHooks,page.root,"late");page.host.resources.lateLoaded=true;
+   View late=new View(page.host);late.setId(155);page.root.addView(late);
+   check(lookup.invoke(installedHooks,page.root,"late")==late,"missing id was cached across dynamic resource availability");return;
+  }
   Set<String> hidden=new HashSet<>();
   Field prefs=HuyaCompatEntry.class.getDeclaredField("prefs");prefs.setAccessible(true);
   prefs.set(entry,Proxy.newProxyInstance(MineEntryInsertionTest.class.getClassLoader(),
@@ -391,7 +401,7 @@ class MineEntryInsertionTest(unittest.TestCase):
         cls.android = SDK / "platforms/android-36/android.jar"
         result = subprocess.run([
             JDK / "bin" / ("javac" + EXE), "-J-Duser.language=en", "-J-Duser.country=US", "-encoding", "UTF-8", "-cp", cls.android,
-            "-d", cls.classes, *sources, module / "HuyaCompatEntry.java", module / "GlassSettings.java",
+            "-d", cls.classes, *sources, module / "HuyaCompatEntry.java", module / "FeatureContext.java", module / "FeatureRegistry.java", module / "CoreFeatureInstaller.java", module / "PageFeatureInstaller.java", module / "ContentFeatureInstaller.java", module / "TaskFeatureInstaller.java", module / "GlassSettings.java",
         ], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
@@ -421,6 +431,9 @@ class MineEntryInsertionTest(unittest.TestCase):
 
     def test_layout_observers_are_released_and_restored_across_attachments(self):
         self.run_probe('observer-lifecycle')
+
+    def test_positive_resource_ids_are_cached_but_missing_ids_can_recover(self):
+        self.run_probe('resource-cache')
 
 
 if __name__ == "__main__":

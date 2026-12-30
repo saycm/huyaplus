@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+from build_identity import source_id
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_HOME = Path(os.environ["ANDROID_HOME"])
@@ -107,6 +109,11 @@ def main() -> None:
         str(build / "res/compiled.zip"))
 
     javac = str(JAVA_HOME / "bin" / ("javac" + EXE))
+    fingerprint = source_id(ROOT)
+    identity = build / "gen/io/github/saycm/huyaplus/BuildIdentity.java"
+    identity.parent.mkdir(parents=True, exist_ok=True)
+    identity.write_text('package io.github.saycm.huyaplus; public final class BuildIdentity {'
+                        'public static final String SOURCE_ID="' + fingerprint + '";}', encoding="utf-8")
     sources = [str(path) for path in (ROOT / "tools/huya-compat-src").rglob("*.java")]
     sources += [str(path) for path in (build / "gen").rglob("*.java")]
     classpath = os.pathsep.join((
@@ -131,6 +138,7 @@ def main() -> None:
 
     with zipfile.ZipFile(linked, "a", compression=zipfile.ZIP_DEFLATED) as apk:
         apk.write(build / "dex/classes.dex", "classes.dex")
+        apk.writestr("assets/huyaplus-build.txt", fingerprint + "\n")
         metadata = module_res / "resources/META-INF/xposed"
         for name in ("java_init.list", "module.prop", "scope.list", "native_init.list"):
             apk.write(metadata / name, "META-INF/xposed/" + name)

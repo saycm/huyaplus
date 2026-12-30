@@ -1,8 +1,13 @@
 package io.github.saycm.huyaplus;
 
 import android.app.Service;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.pm.ServiceInfo;
 import android.content.Intent;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.RemoteException;
@@ -18,8 +23,25 @@ import java.util.Base64;
 /** The module UID owns su; the caller can request only a validated Huya game. */
 public class TrustedGameService extends Service {
     private static final String TOKEN = "io.github.saycm.huyaplus.game";
+    private static final String CHANNEL = "trusted_game";
+    private static final int NOTIFICATION_ID = 1001;
     private Session session;
     private boolean destroyed;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "虎牙后台任务",
+                    NotificationManager.IMPORTANCE_LOW);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                .setContentTitle("虎牙 Plus").setContentText("后台任务运行中")
+                .setOngoing(true).setCategory(Notification.CATEGORY_SERVICE);
+        startForeground(NOTIFICATION_ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+    }
 
     private final Binder binder = new Binder() {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
@@ -39,9 +61,8 @@ public class TrustedGameService extends Service {
                 if (width < 1 || height < 1 || width > 4096 || height > 4096
                         || (width > 1080 || height > 1080) && !NativeVideoRoute.valid(action)
                         || density < 1 || density > 1000 || action == null || action.length() > 8192
-                        || NativeGameRoute.gameKey(action).isEmpty() && !NativeVideoRoute.valid(action)
-                                && !NativeFreeGiftRoute.valid(action)) {
-                    throw new IllegalArgumentException("Invalid game request");
+                        || !NativeVideoRoute.valid(action) && !NativeFreeGiftRoute.valid(action)) {
+                    throw new IllegalArgumentException("Invalid background request");
                 }
                 start(owner, width, height, density, action);
             } else {

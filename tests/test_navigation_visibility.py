@@ -271,7 +271,7 @@ class NavigationVisibilityTest(unittest.TestCase):
             classes = work / "classes"
             result = subprocess.run([
                 JDK / "bin" / ("javac" + EXE), "-encoding", "UTF-8", "-cp", android,
-                "-d", classes, *sources, module / "HuyaCompatEntry.java", module / "GlassSettings.java",
+                "-d", classes, *sources, module / "HuyaCompatEntry.java", module / "FeatureContext.java", module / "FeatureRegistry.java", module / "CoreFeatureInstaller.java", module / "PageFeatureInstaller.java", module / "ContentFeatureInstaller.java", module / "TaskFeatureInstaller.java", module / "GlassSettings.java",
             ], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([

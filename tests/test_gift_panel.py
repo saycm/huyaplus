@@ -272,6 +272,9 @@ class GiftPanelTests(unittest.TestCase):
             files.append(str(target))
         cls.classpath = os.pathsep.join((str(folder), str(SDK / "platforms/android-36/android.jar")))
         package = ROOT / "tools/huya-compat-src/io/github/saycm/huyaplus"
+        files.extend(str(package / (name + ".java")) for name in
+                     ("FeatureContext", "FeatureRegistry", "CoreFeatureInstaller", "PageFeatureInstaller",
+                      "ContentFeatureInstaller", "TaskFeatureInstaller"))
         result = subprocess.run([str(JDK / "bin" / ("javac" + EXE)), "-encoding", "UTF-8",
                                  "-cp", cls.classpath, "-d", str(folder), *files,
                                  str(package / "HuyaCompatEntry.java"), str(package / "GlassSettings.java")],

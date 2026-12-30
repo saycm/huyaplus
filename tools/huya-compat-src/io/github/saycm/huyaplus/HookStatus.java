@@ -21,9 +21,12 @@ final class HookStatus {
     private static final String MAIN_PROCESS = "com.duowan.kiwi";
     private static final String SESSION = UUID.randomUUID().toString();
     private static final long STARTED = System.currentTimeMillis();
+    private static final String BUILD = buildIdentity();
     private static final Map<String, Bundle> features = new LinkedHashMap<>();
     private static Context context;
     private static boolean pending;
+    private static boolean queued;
+    private static long revision;
 
     static synchronized void start(Context current, String processName) {
         if (current == null || !MAIN_PROCESS.equals(processName)) return;
@@ -34,11 +37,33 @@ final class HookStatus {
 
     static synchronized void record(String feature, String state, String reason) {
         if (feature == null || feature.isEmpty() || !validState(state)) return;
-        Bundle entry = new Bundle();
+        Bundle entry = features.computeIfAbsent(feature, ignored -> new Bundle());
         entry.putString("feature", feature);
         entry.putString("state", state);
         entry.putString("reason", reason == null ? "" : reason);
         features.put(feature, entry);
+        publish();
+    }
+
+    static synchronized void begin(String feature) { features.remove(feature); }
+
+    static synchronized void hit(String feature, String origin) {
+        Bundle entry = features.get(feature);
+        if (entry == null || entry.getString("hit", "").isEmpty()) evidence(feature, "hit", origin);
+    }
+
+    static void effect(String feature, String detail) { evidence(feature, "effect", detail); }
+
+    static void runtimeFailure(String feature, String origin, Throwable failure) {
+        // Never publish exception messages, which can contain account or request data.
+        evidence(feature, "error", origin + " · " + failure.getClass().getSimpleName());
+    }
+
+    private static synchronized void evidence(String feature, String key, String value) {
+        Bundle entry = features.computeIfAbsent(feature, ignored -> new Bundle());
+        String bounded = value == null ? "" : value.substring(0, Math.min(value.length(), 400));
+        if (bounded.equals(entry.getString(key, ""))) return;
+        entry.putString(key, bounded);
         publish();
     }
 
@@ -57,6 +82,7 @@ final class HookStatus {
         }
         SimpleDateFormat time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.CHINA);
         StringBuilder text = new StringBuilder("最近主进程会话 · ").append(status.getString("process", ""))
+                .append("\n模块构建 ").append(BUILD).append(" · 宿主加载构建 ").append(status.getString("build", "未上报"))
                 .append("\n开始 ").append(time.format(new Date(status.getLong("started"))))
                 .append(" · 上报 ").append(time.format(new Date(status.getLong("updated"))))
                 .append("\n会话 ").append(status.getString("session", ""))
@@ -73,6 +99,11 @@ final class HookStatus {
             text.append('\n').append(featureTitle(entry.getString("feature", ""))).append(" · ").append(label);
             String reason = entry.getString("reason", "");
             if (!reason.isEmpty()) text.append("\n  ").append(reason);
+            for (String key : new String[]{"hit", "effect", "error"}) {
+                String evidence = entry.getString(key, "");
+                if (!evidence.isEmpty()) text.append("\n  ").append("hit".equals(key) ? "首次命中："
+                        : "effect".equals(key) ? "最近执行变更：" : "最近运行异常：").append(evidence);
+            }
         }
         return text.append("\n\n“Hook 已注册”仅表示注册成功，功能效果以宿主实际行为为准。").toString();
     }
@@ -110,21 +141,49 @@ final class HookStatus {
 
     private static void publish() {
         pending = true;
-        if (context == null) return;
+        revision++;
+        if (context == null || queued) return;
+        queued = true;
+        BackgroundWork.execute(HookStatus::send);
+    }
+
+    private static void send() {
         Bundle status = new Bundle();
-        status.putString("process", MAIN_PROCESS);
-        status.putString("session", SESSION);
-        status.putLong("started", STARTED);
-        status.putLong("updated", System.currentTimeMillis());
-        status.putParcelableArrayList("features", new ArrayList<>(features.values()));
+        Context target;
+        long version;
+        synchronized (HookStatus.class) {
+            target = context;
+            version = revision;
+            status.putString("process", MAIN_PROCESS);
+            status.putString("session", SESSION);
+            status.putString("build", BUILD);
+            status.putLong("started", STARTED);
+            status.putLong("updated", System.currentTimeMillis());
+            ArrayList<Bundle> snapshot = new ArrayList<>();
+            for (Bundle entry : features.values()) snapshot.add(new Bundle(entry));
+            status.putParcelableArrayList("features", snapshot);
+        }
+        boolean success = false;
         try {
-            if (context.getContentResolver().call(TaskLogProvider.URI, "hook_status", null, status) == null) {
+            if (target.getContentResolver().call(TaskLogProvider.URI, "hook_status", null, status) == null) {
                 throw new IllegalStateException("hook_status returned null");
             }
-            pending = false;
+            success = true;
         } catch (RuntimeException unavailable) {
             Log.w("FuckAD", "Hook status publication pending", unavailable);
+        } finally {
+            synchronized (HookStatus.class) {
+                queued = false;
+                pending = !success || revision != version;
+                if (success && pending) publish();
+            }
         }
+    }
+
+    private static String buildIdentity() {
+        try {
+            return (String) Class.forName("io.github.saycm.huyaplus.BuildIdentity").getField("SOURCE_ID").get(null);
+        } catch (ReflectiveOperationException missing) { return "development"; }
     }
 
     private HookStatus() {}

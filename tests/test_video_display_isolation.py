@@ -15,9 +15,25 @@ import com.duowan.kiwi.immersepage.impl.ImmersePageActivity;
 import com.duowan.kiwi.ui.utils.OrientationUtil;
 public class DisplayIsolationTest extends PolicyTest {
  public static void main(String[] args)throws Throwable {
-  String mode=args[0];BackgroundVideoPolicy.install(PolicyTest::hook,DisplayIsolationTest.class.getClassLoader());
-  check(BackgroundVideoPolicy.ready(),"policy not ready");BackgroundVideoPolicy.arm(7,failures::add);
-  ImmersePageActivity page=new ImmersePageActivity();page.width=540;page.height=1080;
+  String mode=args[0];boolean game=mode.startsWith("game-");if(game)mode=mode.substring(5);
+  boolean mediaMissing=mode.startsWith("media-missing-");if(mediaMissing)mode=mode.substring(14);
+  ClassLoader loader=DisplayIsolationTest.class.getClassLoader();
+  if(mediaMissing)loader=new ClassLoader(loader){
+   @Override public Class<?> loadClass(String name)throws ClassNotFoundException{
+    if(name.equals("com.duowan.kiwi.immersiveplayer.impl.ui.ImmersiveRichVideoView"))throw new ClassNotFoundException(name);
+    return super.loadClass(name);
+   }
+  };
+  try{BackgroundVideoPolicy.install(PolicyTest::hook,loader);}
+  catch(IllegalStateException failure){if(!mediaMissing)throw failure;}
+  check(BackgroundVideoPolicy.ready()!=mediaMissing,"unexpected media installation state");
+  var callback=KiwiBaseActivity.class.getMethod("onConfigurationChanged",Configuration.class);
+  Object previousHook=hooks.get(callback);
+  BackgroundVideoPolicy.installDisplayIsolation(PolicyTest::hook,loader);
+  check(previousHook!=null&&hooks.get(callback)==previousHook,"display guard registered twice");
+  if(!game)BackgroundVideoPolicy.arm(7,failures::add);
+  KiwiBaseActivity page=game?new com.duowan.kiwi.hyextgame.impl.MiniGameHostActivity():new ImmersePageActivity();
+  page.width=540;page.height=1080;
   if(mode.equals("main"))page.displayId=0;
   if(mode.equals("other-display"))page.displayId=8;
   if(mode.startsWith("moved-")){
@@ -27,7 +43,7 @@ public class DisplayIsolationTest extends PolicyTest {
    check(ryxq.cg6.muted,"moved page lifecycle retained private audio authority");
   }
   KiwiBaseActivity activity=mode.equals("other-activity")?new KiwiBaseActivity():page;
-  boolean owned=activity==page&&page.displayId==7;
+  boolean owned=activity==page&&(page.displayId==7||game&&page.displayId>0);
   if(mode.equals("released")){
    invoke(page.getClass().getMethod("onCreate",android.os.Bundle.class),page,new android.os.Bundle());
    BackgroundVideoPolicy.disarm(7);
@@ -76,6 +92,8 @@ class DisplayIsolationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='video-display-') as tmp:
             files = []
             for name, text in {**STUBS, 'io/github/saycm/huyaplus/PolicyTest.java': HARNESS,
+                               'com/duowan/kiwi/hyextgame/impl/MiniGameHostActivity.java':
+                               'package com.duowan.kiwi.hyextgame.impl;public class MiniGameHostActivity extends com.duowan.biz.ui.KiwiBaseActivity {}',
                                'io/github/saycm/huyaplus/DisplayIsolationTest.java': DISPLAY}.items():
                 path = Path(tmp) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -88,7 +106,10 @@ class DisplayIsolationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             for case in ['owned', 'main', 'other-display', 'other-activity', 'multiwindow',
                          'throws', 'released', 'disarmed', 'direct', 'wrapped', 'reentrant',
-                         'moved-main', 'moved-other']:
+                         'moved-main', 'moved-other', 'game-owned', 'game-main', 'game-other-display',
+                         'game-direct', 'game-wrapped', 'game-multiwindow', 'game-throws', 'game-reentrant',
+                         'game-media-missing-owned', 'game-media-missing-direct',
+                         'game-media-missing-main', 'game-media-missing-reentrant']:
                 with self.subTest(case=case):
                     result = subprocess.run([str(jdk / 'java.exe'), '-cp', tmp,
                                              'io.github.saycm.huyaplus.DisplayIsolationTest', case],

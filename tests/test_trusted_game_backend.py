@@ -15,13 +15,19 @@ STUBS = {
 "android/os/Binder.java": """package android.os;public class Binder implements IBinder {public static int uid=100;public static int getCallingUid(){return uid;}public void linkToDeath(DeathRecipient d,int f)throws RemoteException{}public boolean unlinkToDeath(DeathRecipient d,int f){return true;}public boolean transact(int c,Parcel d,Parcel r,int f)throws RemoteException{return onTransact(c,d,r,f);}protected boolean onTransact(int c,Parcel d,Parcel r,int f)throws RemoteException{return false;}}""",
 "android/os/RemoteException.java": "package android.os;public class RemoteException extends Exception {}",
 "android/os/Process.java": "package android.os;public class Process {public static int myUid(){return 200;}}",
+"android/os/Build.java": "package android.os;public class Build {public static class VERSION {public static final int SDK_INT=35;}}",
 "android/os/Parcel.java": """package android.os;public class Parcel {java.util.ArrayList<Object> a=new java.util.ArrayList<>();int n;public static Parcel obtain(){return new Parcel();}public void writeInterfaceToken(String t){a.add(t);}public void enforceInterface(String t){if(!t.equals(a.get(n++)))throw new SecurityException();}public void writeStrongBinder(IBinder b){a.add(b);}public IBinder readStrongBinder(){return (IBinder)a.get(n++);}public void writeInt(int i){a.add(i);}public int readInt(){return (Integer)a.get(n++);}public void writeString(String s){a.add(s);}public String readString(){return (String)a.get(n++);}public void writeNoException(){}public void readException(){}public void recycle(){}}""",
 "android/content/Intent.java": """package android.content;public class Intent {public int flags;public Intent setComponent(ComponentName c){return this;}public Intent addFlags(int f){flags|=f;return this;}public Intent putExtra(String k,String v){return this;}public Intent putExtra(String k,boolean v){return this;}public Intent putExtra(String k,long v){return this;}public Intent putExtra(String k,int v){extraKey=k;extraValue=v;return this;}public String extraKey;public int extraValue;}""",
 "android/content/ComponentName.java": "package android.content;public class ComponentName {public ComponentName(String p,String n){}}",
 "android/content/pm/PackageManager.java": """package android.content.pm;public class PackageManager {public String[] names={\"com.duowan.kiwi\"};public String[] getPackagesForUid(int uid){return names;}}""",
 "android/content/pm/ApplicationInfo.java": "package android.content.pm;public class ApplicationInfo {public String sourceDir=\"/data/app/module's/base.apk\";}",
 "android/app/Activity.java": "package android.app;public class Activity {}",
-"android/app/Service.java": """package android.app;import android.os.IBinder;import android.content.Intent;import android.content.pm.*;public class Service {public final PackageManager packages=new PackageManager();public IBinder onBind(Intent i){return null;}public void onDestroy(){}public PackageManager getPackageManager(){return packages;}public ApplicationInfo getApplicationInfo(){return new ApplicationInfo();}}""",
+"android/app/Service.java": """package android.app;import android.os.IBinder;import android.content.Intent;import android.content.pm.*;public class Service {public final PackageManager packages=new PackageManager();public IBinder onBind(Intent i){return null;}public void onCreate(){}public void onDestroy(){}public PackageManager getPackageManager(){return packages;}public ApplicationInfo getApplicationInfo(){return new ApplicationInfo();}public <T>T getSystemService(Class<T> t){return null;}public void startForeground(int id,Notification n,int type){}}""",
+"android/app/Notification.java": """package android.app;public class Notification {public static final String CATEGORY_SERVICE=\"service\";public static class Builder {public Builder(Object s){}public Builder(Object s,String c){}public Builder setSmallIcon(int i){return this;}public Builder setContentTitle(String s){return this;}public Builder setContentText(String s){return this;}public Builder setOngoing(boolean b){return this;}public Builder setCategory(String s){return this;}public Notification build(){return new Notification();}}}""",
+"android/app/NotificationChannel.java": "package android.app;public class NotificationChannel {public NotificationChannel(String id,String name,int importance){}}",
+"android/app/NotificationManager.java": "package android.app;public class NotificationManager {public static final int IMPORTANCE_LOW=2;public void createNotificationChannel(NotificationChannel c){}}",
+"android/content/pm/ServiceInfo.java": "package android.content.pm;public class ServiceInfo {public static final int FOREGROUND_SERVICE_TYPE_SPECIAL_USE=2048;}",
+"android/R.java": "package android;public final class R {public static final class drawable {public static final int stat_notify_sync_noanim=1;}}",
 "io/github/saycm/huyaplus/RootAccess.java": "package io.github.saycm.huyaplus;final class RootAccess {static boolean verify(android.app.Service s){return false;}}",
 }
 
@@ -30,7 +36,7 @@ import android.os.*;import java.io.*;import java.lang.reflect.*;
 public class TrustedBackendTest {
  static final String TOKEN="io.github.saycm.huyaplus.game";
  static final String VIDEO="https://m.huya.com?hyaction=immersepage&from_type=67";
- static final String ROUTE="https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565";
+ static final String ROUTE="huyaplus-free-gift://activity/7";
  static void require(boolean b,String m){if(!b)throw new AssertionError(m);}
  static class Callback extends Binder {int display,closed,failed;String result;protected boolean onTransact(int c,Parcel d,Parcel r,int f){d.enforceInterface(TOKEN);if(c==1)display=d.readInt();if(c==2)closed++;if(c==3){failed++;result=d.readString();}return true;}}
  static Parcel data(IBinder callback){Parcel p=Parcel.obtain();p.writeInterfaceToken(TOKEN);p.writeStrongBinder(callback);return p;}
@@ -45,6 +51,7 @@ public class TrustedBackendTest {
   service.packages.names=new String[]{"com.duowan.kiwi"};
   Parcel wrong=data(owner);wrong=Parcel.obtain();wrong.writeInterfaceToken("other");denied(b,3,wrong);
   denied(b,1,start(owner,360,VIDEO+"&redirect=bad"));
+  denied(b,1,start(owner,360,"https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565"));
   denied(b,1,start(owner,1081,ROUTE));denied(b,1,start(owner,360,ROUTE+"&redirect=bad"));
   b.transact(1,start(owner,360,ROUTE),Parcel.obtain(),0);
   long deadline=System.currentTimeMillis()+2000;while(owner.closed==0&&System.currentTimeMillis()<deadline)Thread.sleep(5);
@@ -58,7 +65,7 @@ public class TrustedBackendTest {
   Object videoSession=ctor.newInstance(service,owner,360,640,240,VIDEO);
   require(((ProcessBuilder)process.invoke(videoSession,"fixed command")).command().equals(java.util.List.of("su","1000","-c","fixed command")),"video helper must run as system uid");
   Object session=ctor.newInstance(service,owner,360,640,240,ROUTE);
-  require(((ProcessBuilder)process.invoke(session,"fixed command")).command().equals(java.util.List.of("su","-c","fixed command")),"game helper root command must stay unchanged");field(TrustedGameService.class,"session").set(service,session);
+  require(((ProcessBuilder)process.invoke(session,"fixed command")).command().equals(java.util.List.of("su","1000","-c","fixed command")),"game helper root command must stay unchanged");field(TrustedGameService.class,"session").set(service,session);
   try {b.transact(1,start(new Callback(),360,ROUTE),Parcel.obtain(),0);throw new AssertionError("second live session accepted");}catch(IllegalStateException busy){}
   require(field(TrustedGameService.class,"session").get(service)==session,"busy request replaced owner");
   StringWriter commands=new StringWriter();field(sessionClass,"input").set(session,new BufferedWriter(commands));field(sessionClass,"displayReady").setBoolean(session,true);
@@ -73,8 +80,8 @@ public class TrustedBackendTest {
   field(sessionClass,"input").set(dying,new BufferedWriter(deathCommands));field(TrustedGameService.class,"session").set(service,dying);
   ((IBinder.DeathRecipient)dying).binderDied();service.onDestroy();
   require(deathCommands.toString().equals("STOP\n"),"owner death/service destroy must stop once");
-  require(NativeGameRoute.intent(ROUTE).flags==335544320,"route overload preserves native flags");
-  try {NativeGameRoute.intent(ROUTE+"&extuuid=other");throw new AssertionError("duplicate route");}catch(IllegalArgumentException expectedFailure){}
+  require(NativeFreeGiftRoute.valid(ROUTE),"retained free-gift route remains valid");
+  try {NativeFreeGiftRoute.intent(ROUTE+"&extuuid=other");throw new AssertionError("duplicate route");}catch(IllegalArgumentException expectedFailure){}
   System.out.println("trusted backend: caller/token/dimensions/route/root grant/owner/GO once/STOP verified");
  }
 }'''
@@ -89,7 +96,7 @@ class TrustedGameBackendTest(unittest.TestCase):
 import android.os.*;import java.io.*;import java.util.concurrent.*;
 public class StartupDeadlineTest {
  static final String TOKEN="io.github.saycm.huyaplus.game";
- static final String ROUTE="https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565";
+ static final String ROUTE="huyaplus-free-gift://activity/7";
  static final CountDownLatch launched=new CountDownLatch(1),closed=new CountDownLatch(1),ready=new CountDownLatch(1);
  static volatile BlockingProcess process;static volatile int failures;static boolean withDisplay,earlyEof;
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
@@ -158,7 +165,7 @@ public class StartupDeadlineTest {
             jdk = Path(os.environ['JAVA_HOME']) / 'bin'
             result = subprocess.run([str(jdk / 'javac.exe'), '-encoding', 'UTF-8', '-d', str(root),
                 *(str(root / name) for name in sources),
-                *(str(APP / name) for name in ('NativeGameRoute.java', 'NativeVideoRoute.java', 'NativeFreeGiftRoute.java', 'GameStartResult.java'))],
+                *(str(APP / name) for name in ( 'NativeVideoRoute.java', 'NativeFreeGiftRoute.java', 'GameStartResult.java'))],
                 capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(result.returncode, 0, result.stderr)
             for case in ('timeout', 'cancel', 'destroy', 'ready', 'timeout-eof', 'ready-eof'):
@@ -215,10 +222,10 @@ public class StartupDeadlineTest {
             exe = ".exe" if os.name == "nt" else ""
             result = subprocess.run([str(jdk / ("javac" + exe)), "-encoding", "UTF-8", "-d", str(root),
                 *(str(root / name) for name in stubs),
-                *(str(APP / name) for name in ("TrustedGameHelper.java", "NativeGameRoute.java", "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
+                *(str(APP / name) for name in ("TrustedGameHelper.java",  "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             command = [str(jdk / ("java" + exe)), "-cp", str(root), "io.github.saycm.huyaplus.TrustedGameHelper", "360", "640", "240", "3"]
-            route = "https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565"
+            route = "huyaplus-free-gift://activity/7"
             encoded = base64.b64encode(route.encode()).decode()
             for stdin, launch in (("STOP\n", False), ("", False), (f"START {encoded}\nSTOP\n", True), ("START YWJj\n", False)):
                 try:
@@ -237,7 +244,8 @@ public class StartupDeadlineTest {
             self.assertEqual(result.stdout.splitlines(), ["HUYA_FAILED ROOT_UNAVAILABLE", "HUYA_CLOSED"])
             video = base64.b64encode(b"https://m.huya.com?hyaction=immersepage&from_type=67").decode()
             gift = base64.b64encode(b"huyaplus-free-gift://activity/123").decode()
-            for uid, payload, accepted in ((0, video, True), (1000, video, True), (1000, encoded, False),
+            game = base64.b64encode(b"https://m.huya.com/?hyaction=hyextgame&extuuid=num13095&gamecenterid=320565").decode()
+            for uid, payload, accepted in ((0, video, True), (1000, video, True), (1000, game, False), (0, game, False),
                                            (0, gift, True), (1000, gift, True)):
                 result = subprocess.run(command[:1] + [f"-Dhelper.uid={uid}"] + command[1:], input=f"START {payload}\nSTOP\n".encode(), capture_output=True, timeout=5)
                 lines = result.stdout.decode().splitlines()
@@ -272,7 +280,7 @@ public class StartupDeadlineTest {
             exe = ".exe" if os.name == "nt" else ""
             result = subprocess.run([str(jdk / ("javac" + exe)), "-encoding", "UTF-8", "-d", str(root),
                 *(str(root / name) for name in sources),
-                *(str(APP / name) for name in ("TrustedGameService.java", "NativeGameRoute.java", "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
+                *(str(APP / name) for name in ("TrustedGameService.java",  "NativeVideoRoute.java", "NativeFreeGiftRoute.java", "GameStartResult.java"))], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run([str(jdk / ("java" + exe)), "-cp", str(root),
                 "io.github.saycm.huyaplus.TrustedBackendTest"], capture_output=True, text=True, timeout=10)
@@ -286,7 +294,8 @@ public class StartupDeadlineTest {
         self.assertIn("300_000", helper)
         self.assertIn("20_000", helper)
         self.assertIn("setLaunchDisplayId", helper)
-        self.assertIn("NativeGameRoute.intent(action)", helper)
+        self.assertIn("NativeFreeGiftRoute.intent(action)", helper)
+        self.assertNotIn("NativeGameRoute", helper)
         self.assertIn("PixelFormat.RGBA_8888", helper)
         self.assertIn(", 1);", helper)
         self.assertIn("HUYA_CLOSED", helper)

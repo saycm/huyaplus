@@ -1,5 +1,7 @@
 """Run journal/provider behavior against SQLite, without a phone or an Android VM."""
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +34,8 @@ SOURCES = {
     'android/os/Bundle.java': '''package android.os;
 public class Bundle {
  final java.util.Map<String,Object> values=new java.util.HashMap<>();
+ public Bundle(){}
+ public Bundle(Bundle source){values.putAll(source.values);}
  public void putString(String k,String v){values.put(k,v);}
  public String getString(String k){return getString(k,"");}
  public String getString(String k,String d){return (String)values.getOrDefault(k,d);}
@@ -191,25 +195,22 @@ public class LogStatusTest {
  static Bundle status(String session,long started,String state){
   Bundle b=new Bundle();b.putString("process","com.duowan.kiwi");b.putString("session",session);
   b.putLong("started",started);b.putLong("updated",started+10);
+  b.putString("build","0123456789abcdef");
   Bundle feature=new Bundle();feature.putString("feature","ads");feature.putString("state",state);feature.putString("reason","test reason");
+  feature.putString("hit","Host.render");feature.putString("effect","hidden");feature.putString("error","IllegalStateException");
   b.putParcelableArrayList("features",new ArrayList<>(List.of(feature)));return b;
  }
  public static void main(String[] args)throws Exception{
   Context context=new Context();
   if(args[0].equals("task-partitions")){
    LocalTaskStore store=new LocalTaskStore(context);String scope="12/today";store.selectTaskScope(scope);store.claim("preserve-claim");
-   TaskWire.Struct data=new TaskWire.Struct().field(1,"trial").field(4,47).field(6,List.of(new TaskWire.Struct().field(0,7).field(2,88L)))
-    .field(7,"native:a").field(11,1).field(12,0).field(13,0).field(14,77L).field(19,"a");
-   GameTaskCatalog.Snapshot games=GameTaskCatalog.read(new TaskWire.Struct().field(3,new TaskWire.Struct().field(2,List.of(
-    new TaskWire.Struct().field(0,77L).field(1,1).field(2,TaskWire.encode(data))))));
-   store.replaceGameTasks(scope,games);store.replaceTasks(scope,List.of(new NativeTaskCatalog.Task()));
+   store.getWritableDatabase().execSQL("INSERT INTO tasks(task_key,title,status,detail,updated,sort_order) VALUES ('game/77','legacy','legacy','legacy',0,0)");
+   store.replaceTasks(scope,List.of(new NativeTaskCatalog.Task()));
    store.replaceDiceTasks(scope,List.of(new DiceTaskCatalog.Task()));
    Set<String> keys=new HashSet<>();for(Bundle row:store.tasks(scope))keys.add(row.getString("key"));
    check(keys.equals(Set.of("game/77","user/1","dice/1")),"coin/dice refresh erased game snapshot: "+keys);
-   store.replaceGameTasks("other",GameTaskCatalog.read(new TaskWire.Struct()));
+   store.replaceTasks("other",List.of(new NativeTaskCatalog.Task()));
    check(store.tasks(scope).size()==3,"stale game callback replaced another scope");
-   store.replaceGameTasks(scope,GameTaskCatalog.read(new TaskWire.Struct()));
-   check(store.tasks(scope).size()==2,"game refresh erased coin or dice rows");
    store.selectTaskScope("13/today");check(store.tasks("13/today").isEmpty()&&store.hasClaim("preserve-claim"),
     "scope switch leaked snapshot or deleted deduplication history");return;
   }
@@ -235,6 +236,7 @@ public class LogStatusTest {
    String cached=(String)describe.invoke(null,status("new",200,"partial"));
    check(cached.contains("最近主进程会话")&&cached.contains("当前是否运行未确认"),"cached session impersonates a live host: "+cached);
    check(cached.contains("部分加载")&&cached.contains("test reason"),"partial registration reason missing");
+   check(cached.contains("Host.render")&&cached.contains("hidden")&&cached.contains("IllegalStateException"),"runtime evidence missing from status view");
    for(String state:List.of("registered","disabled","waiting","failed")){
     String text=(String)describe.invoke(null,status("new",200,state));
     check(!text.contains("未知状态"),"supported hook state missing: "+state);
@@ -278,6 +280,16 @@ public class LogStatusTest {
    return;
   }
   TaskLogProvider provider=new TaskLogProvider();provider.onCreate();ContentResolver.provider=provider;
+  if(args[0].equals("migration")){
+   Binder.uid=10;
+   check(provider.call("read",null,null).getParcelableArrayList("events").size()==1,"upgrade deleted event history");
+   check(provider.call("read_tasks",null,null).getParcelableArrayList("tasks").size()==1,"upgrade deleted task snapshot");
+   Bundle old=provider.call("read_hook_status",null,null);
+   ArrayList<Bundle> features=old.getParcelableArrayList("features");
+   check(features.size()==1&&"".equals(features.get(0).getString("hit")),"legacy diagnostic migration failed");
+   Binder.uid=20;provider.call("hook_status",null,status("new",200,"registered"));
+   Binder.uid=10;check("0123456789abcdef".equals(provider.call("read_hook_status",null,null).getString("build")),"upgraded session lost build id");return;
+  }
   if(args[0].equals("clear")){
    Bundle row=new Bundle();row.putString("key","old");row.putLong("time",System.currentTimeMillis()-10000);
    Bundle batch=new Bundle();batch.putParcelableArrayList("events",new ArrayList<>(List.of(row)));
@@ -295,6 +307,8 @@ public class LogStatusTest {
    check("new".equals(read.getString("session")),"session metadata missing");
    ArrayList<Bundle> features=read.getParcelableArrayList("features");
    check(features.size()==1&&"partial".equals(features.get(0).getString("state")),"partial status missing");
+   check("Host.render".equals(features.get(0).getString("hit"))&&"hidden".equals(features.get(0).getString("effect"))
+    &&"IllegalStateException".equals(features.get(0).getString("error")),"provider dropped runtime evidence");
    try{provider.call("hook_status",null,status("owner",300,"registered"));throw new AssertionError("owner wrote host hook status");}catch(SecurityException expected){}
    Binder.uid=20;try{provider.call("read_hook_status",null,null);throw new AssertionError("host read owner status");}catch(SecurityException expected){}
    provider.call("hook_status",null,status("old",100,"registered"));
@@ -321,7 +335,7 @@ class LogStatusTest(unittest.TestCase):
                 sources.append(str(file))
             sources += [str(PACKAGE / (name + '.java')) for name in
                         ('LocalTaskStore', 'TaskLogProvider', 'GlassSettings', 'AutomationRules', 'TaskLogActivity',
-                         'GameTaskCatalog', 'TaskWire')]
+                          'TaskWire', 'BackgroundWork')]
             if (PACKAGE / 'HookStatus.java').exists():
                 sources.append(str(PACKAGE / 'HookStatus.java'))
             java = Path(os.environ['JAVA_HOME']) / 'bin'
@@ -330,10 +344,27 @@ class LogStatusTest(unittest.TestCase):
                                        '-d', str(root), *sources], capture_output=True, text=True,
                                       creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            for case in ('reminder-listener', 'cursor', 'backlog', 'clear', 'status', 'summary', 'status-format', 'task-partitions'):
+            for case in ('reminder-listener', 'cursor', 'backlog', 'clear', 'status', 'summary', 'status-format', 'task-partitions', 'migration'):
                 with self.subTest(case=case):
                     dbroot = root / case
                     dbroot.mkdir()
+                    if case == 'migration':
+                        with closing(sqlite3.connect(dbroot / 'daily_tasks.db')) as old:
+                            old.executescript("""
+                                PRAGMA user_version=7;
+                                CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER NOT NULL,
+                                    task TEXT NOT NULL, target TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, origin TEXT);
+                                CREATE UNIQUE INDEX events_origin ON events(origin);
+                                INSERT INTO events VALUES (1, 1, 'sign', '', 'pending', '', 'old');
+                                CREATE TABLE tasks (task_key TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL,
+                                    detail TEXT NOT NULL, updated INTEGER NOT NULL, sort_order INTEGER NOT NULL);
+                                INSERT INTO tasks VALUES ('old', 'trial', 'pending', '', strftime('%s','now')*1000, 0);
+                                CREATE TABLE hook_session (slot INTEGER PRIMARY KEY, process TEXT NOT NULL,
+                                    session TEXT NOT NULL, started INTEGER NOT NULL, updated INTEGER NOT NULL);
+                                INSERT INTO hook_session VALUES (1, 'com.duowan.kiwi', 'old', 100, 110);
+                                CREATE TABLE hook_features (feature TEXT PRIMARY KEY, state TEXT NOT NULL, reason TEXT NOT NULL);
+                                INSERT INTO hook_features VALUES ('ads', 'registered', 'old');
+                            """)
                     result = subprocess.run([str(java / 'java.exe'), '-cp', os.pathsep.join((str(root), str(android))),
                                              '-Dpython=' + sys.executable, '-Dbridge=' + str(bridge), '-Ddbroot=' + str(dbroot),
                                              'io.github.saycm.huyaplus.LogStatusTest', case],

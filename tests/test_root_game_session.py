@@ -88,7 +88,7 @@ public class RootSessionTest {
   Context context=new Context();if(a[0].equals("bind-denied"))context.accept=false;
   Constructor<?> ctor=type.getDeclaredConstructor(Context.class,listener);ctor.setAccessible(true);client=ctor.newInstance(context,l);
   invoke("start",new Class<?>[]{String.class,int.class,int.class,int.class},"native-route",608,1080,270);Handler.advance(0);
-  check(context.binds==1&&context.intent.target.pkg.equals("io.github.saycm.huyaplus"),"must bind only the module service");
+  check(context.binds==(a[0].equals("bind-denied")?2:1)&&context.intent.target.pkg.equals("io.github.saycm.huyaplus"),"must bind only the module service");
   if(a[0].equals("bind-denied")){check(failed==1&&closed==1,"failed bind must complete once");
    check("SERVICE_UNAVAILABLE".equals(failureReason),"denied binding was mislabeled as root failure: "+failureReason);return;}
   Fake remote=new Fake();
